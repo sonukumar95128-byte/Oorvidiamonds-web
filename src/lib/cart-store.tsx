@@ -2,14 +2,17 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useToast } from "@/lib/toast-store";
+import { lineKey, MAX_LINE_QUANTITY, type CartLineInput } from "@/lib/pricing";
 
-export type CartLine = { slug: string; quantity: number };
+export type CartLine = CartLineInput;
+export type CartVariant = Pick<CartLineInput, "purity" | "color" | "size">;
 
 type CartContextValue = {
   items: CartLine[];
-  addItem: (slug: string, quantity?: number) => void;
-  removeItem: (slug: string) => void;
-  updateQuantity: (slug: string, delta: number) => void;
+  hydrated: boolean;
+  addItem: (slug: string, variant?: CartVariant) => void;
+  removeItem: (key: string) => void;
+  updateQuantity: (key: string, delta: number) => void;
   clearCart: () => void;
   itemCount: number;
 };
@@ -38,24 +41,24 @@ export function CartProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   }, [items, hydrated]);
 
-  const addItem = (slug: string, quantity = 1) => {
+  const addItem = (slug: string, variant: CartVariant = {}) => {
+    const key = lineKey({ slug, ...variant });
     setItems((prev) => {
-      const existing = prev.find((i) => i.slug === slug);
-      if (existing) {
-        return prev.map((i) => (i.slug === slug ? { ...i, quantity: i.quantity + quantity } : i));
+      if (prev.some((i) => lineKey(i) === key)) {
+        return prev.map((i) => (lineKey(i) === key ? { ...i, quantity: i.quantity + 1 } : i));
       }
-      return [...prev, { slug, quantity }];
+      return [...prev, { slug, quantity: 1, ...variant }];
     });
     showToast("Added to Cart");
   };
 
-  const removeItem = (slug: string) => {
-    setItems((prev) => prev.filter((i) => i.slug !== slug));
+  const removeItem = (key: string) => {
+    setItems((prev) => prev.filter((i) => lineKey(i) !== key));
   };
 
-  const updateQuantity = (slug: string, delta: number) => {
+  const updateQuantity = (key: string, delta: number) => {
     setItems((prev) =>
-      prev.map((i) => (i.slug === slug ? { ...i, quantity: Math.max(1, i.quantity + delta) } : i))
+      prev.map((i) => (lineKey(i) === key ? { ...i, quantity: Math.min(MAX_LINE_QUANTITY, Math.max(1, i.quantity + delta)) } : i))
     );
   };
 
@@ -63,7 +66,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const itemCount = items.reduce((sum, i) => sum + i.quantity, 0);
 
   return (
-    <CartContext.Provider value={{ items, addItem, removeItem, updateQuantity, clearCart, itemCount }}>
+    <CartContext.Provider value={{ items, hydrated, addItem, removeItem, updateQuantity, clearCart, itemCount }}>
       {children}
     </CartContext.Provider>
   );

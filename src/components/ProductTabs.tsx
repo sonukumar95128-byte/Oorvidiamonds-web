@@ -6,8 +6,6 @@ import { useAdmin } from "@/lib/admin-store";
 type ProductTabsProps = {
   productSlug: string;
   description: string;
-  rating: number;
-  reviewCount: number;
   attributes?: Record<string, string>;
 };
 
@@ -20,7 +18,7 @@ const fallbackSpecs: [string, string][] = [
   ["Care", "Avoid water & perfume contact"],
 ];
 
-export function ProductTabs({ productSlug, description, rating, reviewCount, attributes }: ProductTabsProps) {
+export function ProductTabs({ productSlug, description, attributes }: ProductTabsProps) {
   const [active, setActive] = useState<(typeof tabs)[number]>("Description");
   const { getApprovedReviews, addProductReview } = useAdmin();
   const [showForm, setShowForm] = useState(false);
@@ -81,9 +79,7 @@ export function ProductTabs({ productSlug, description, rating, reviewCount, att
         {active === "Reviews" && (
           <div>
             <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
-              <p>
-                ★ {rating.toFixed(1)} average · {reviewCount} reviews
-              </p>
+              <p>Customer reviews</p>
               <button
                 onClick={() => setShowForm((s) => !s)}
                 className="rounded-full border border-gold px-4 py-1.5 text-xs text-brand hover:bg-gold-light/20 transition-colors"

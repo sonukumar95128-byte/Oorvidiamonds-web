@@ -113,7 +113,6 @@ export function TestimonialsCarousel({ testimonials }: { testimonials: Testimoni
                 </div>
               )}
               <span className="font-heading text-lg text-brand">{t.name}</span>
-              <span className="text-xs tracking-[1px] uppercase text-gold ml-auto">✓ verified</span>
             </div>
           </div>
         ))}

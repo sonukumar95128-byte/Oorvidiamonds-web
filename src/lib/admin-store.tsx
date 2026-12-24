@@ -6,7 +6,7 @@ import {
   categoryImages as defaultCategoryImages,
   collectionImages,
   dummyProducts,
-  dummyTestimonials,
+  withoutSampleTestimonials,
   getOorviDiamondSlugs,
   heroSlides,
   productImages,
@@ -86,6 +86,7 @@ export type AdminCoupon = {
   minOrderInPaise: number;
   expiresAt: string; // ISO date
   active: boolean;
+  showOnProduct?: boolean; // false keeps the code private: it still works when typed in the bag
 };
 
 export type AdminReel = {
@@ -170,7 +171,7 @@ const seedHomepageSections: HomepageSection[] = [
   { id: "new-arrivals", label: "New Arrivals", meta: "8 products shown", manageLabel: "Choose products →", manageHref: "/admin/homepage/new-arrivals", enabled: true },
   { id: "reels", label: "Video Reels", meta: "Short videos", manageLabel: "Manage reels →", manageHref: "/admin/reels", enabled: true },
   { id: "collections", label: "Shop by collection", meta: "3 collections", manageLabel: "Choose collections →", manageHref: "/admin/collections", enabled: true },
-  { id: "testimonials", label: "Testimonials", meta: "3 approved", manageLabel: "Manage testimonials →", manageHref: "/admin/testimonials", enabled: true },
+  { id: "testimonials", label: "Testimonials", meta: "shows when approved", manageLabel: "Manage testimonials →", manageHref: "/admin/testimonials", enabled: true },
   { id: "trust-badges", label: "Trust badges", meta: "4 badges", manageLabel: "Edit badges →", manageHref: "/admin/trust-badges", enabled: true },
 ];
 
@@ -185,16 +186,6 @@ const seedHeroSlides: HeroSlideAdmin[] = heroSlides.map((s, i) => ({
 const seedPromoStrips: PromoStrip[] = [
   { id: "product-page", position: "Single product page", title: "Buy 2, get free gold polish", link: "/jewellery", image: productImages[2], enabled: true },
 ];
-
-const seedTestimonials: AdminTestimonial[] = dummyTestimonials.map((t, i) => ({
-  id: `testimonial-${i + 1}`,
-  name: t.name,
-  rating: t.rating,
-  text: t.text,
-  avatar: t.avatar,
-  status: "approved",
-  featured: i === 0,
-}));
 
 const seedCollections: AdminCollection[] = [
   {
@@ -367,13 +358,19 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
   const [saveStatus, setSaveStatus] = useState<AdminContextValue["saveStatus"]>("idle");
   const pendingSaves = useRef(0);
+  // Last JSON loaded from or sent to the DB per key. Nothing is written until it has
+  // been loaded, and only values that differ from it are written.
+  const savedJson = useRef<Record<string, string>>({});
+  const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const saveChains = useRef<Record<string, Promise<void>>>({});
+  const [adminReady, setAdminReady] = useState(false);
 
   const [products, setProducts] = useState<AdminProduct[]>(seedProducts);
   const [orders, setOrders] = useState<DummyOrder[]>(dummyOrders);
   const [homepageSections, setHomepageSections] = useState<HomepageSection[]>(seedHomepageSections);
   const [heroSlidesAdmin, setHeroSlidesAdmin] = useState<HeroSlideAdmin[]>(seedHeroSlides);
   const [promoStrips, setPromoStrips] = useState<PromoStrip[]>(seedPromoStrips);
-  const [testimonials, setTestimonials] = useState<AdminTestimonial[]>(seedTestimonials);
+  const [testimonials, setTestimonials] = useState<AdminTestimonial[]>([]);
   const [collections, setCollections] = useState<AdminCollection[]>(seedCollections);
   const [coupons, setCoupons] = useState<AdminCoupon[]>(seedCoupons);
   const [settings, setSettings] = useState<SiteSettings>(seedSettings);
@@ -382,6 +379,23 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const [bestSellersSlugs, setBestSellersSlugs] = useState<string[]>(seedBestSellers);
   const [categoryImages, setCategoryImages] = useState<Record<string, string>>(defaultCategoryImages);
   const [hydrated, setHydrated] = useState(false);
+
+  const applyDbConfig = (db: Record<string, unknown>) => {
+    if (db.banners) {
+      const b = db.banners as { heroSlidesAdmin?: typeof seedHeroSlides; promoStrips?: typeof seedPromoStrips };
+      if (b.heroSlidesAdmin) setHeroSlidesAdmin(b.heroSlidesAdmin);
+      if (b.promoStrips) setPromoStrips(b.promoStrips);
+    }
+    if (db.homepage) setHomepageSections(db.homepage as typeof seedHomepageSections);
+    if (db.testimonials) setTestimonials(withoutSampleTestimonials(db.testimonials as AdminTestimonial[]));
+    if (db.collections) setCollections(db.collections as typeof seedCollections);
+    if (db.settings) setSettings({ ...seedSettings, ...(db.settings as Partial<SiteSettings>) });
+    if (db.newArrivals) setNewArrivalsSlugs(db.newArrivals as string[]);
+    if (db.bestSellers) setBestSellersSlugs(db.bestSellers as string[]);
+    if (db.categoryImages) setCategoryImages(db.categoryImages as Record<string, string>);
+    if (db.reels) setReels(db.reels as AdminReel[]);
+    if (db.trustBadges) setTrustBadges(db.trustBadges as TrustBadge[]);
+  };
 
   useEffect(() => {
     // Phase 1: restore from localStorage immediately (fast, works offline)
@@ -399,7 +413,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         if (parsed.promoStrips) setPromoStrips(parsed.promoStrips);
       }
       const rawTestimonials = localStorage.getItem(TESTIMONIALS_KEY);
-      if (rawTestimonials) setTestimonials(JSON.parse(rawTestimonials));
+      if (rawTestimonials) setTestimonials(withoutSampleTestimonials(JSON.parse(rawTestimonials) as AdminTestimonial[]));
       const rawCollections = localStorage.getItem(COLLECTIONS_KEY);
       if (rawCollections) setCollections(JSON.parse(rawCollections));
       const rawCoupons = localStorage.getItem(COUPONS_KEY);
@@ -421,39 +435,39 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     // Phase 2: overwrite with DB values (server-persisted, wins over stale localStorage)
     // Use public-config endpoint so regular visitors also get up-to-date data
     fetch("/api/public-config")
-      .then((r) => r.json())
-      .then((db: Record<string, unknown>) => {
-        if (!db) return;
-        if (db.banners) {
-          const b = db.banners as { heroSlidesAdmin?: typeof seedHeroSlides; promoStrips?: typeof seedPromoStrips };
-          if (b.heroSlidesAdmin) setHeroSlidesAdmin(b.heroSlidesAdmin);
-          if (b.promoStrips) setPromoStrips(b.promoStrips);
-        }
-        if (db.homepage) setHomepageSections(db.homepage as typeof seedHomepageSections);
-        if (db.testimonials) setTestimonials(db.testimonials as typeof seedTestimonials);
-        if (db.collections) setCollections(db.collections as typeof seedCollections);
-        if (db.settings) setSettings(db.settings as typeof seedSettings);
-        if (db.newArrivals) setNewArrivalsSlugs(db.newArrivals as string[]);
-        if (db.bestSellers) setBestSellersSlugs(db.bestSellers as string[]);
-        if (db.categoryImages) setCategoryImages(db.categoryImages as Record<string, string>);
-        if (db.reels) setReels(db.reels as AdminReel[]);
-        if (db.trustBadges) setTrustBadges(db.trustBadges as TrustBadge[]);
-      })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("config failed"))))
+      .then(applyDbConfig)
       .catch(() => { /* DB not available — localStorage values stay */ })
       .finally(() => setHydrated(true));
+  }, []);
 
-    // Also load admin-only data (coupons, productReviews) — only on admin
-    // routes, since these always 403 for a logged-out public visitor.
-    if (isAdminRoute) {
-      fetch("/api/admin/config?key=coupons")
-        .then((r) => r.ok ? r.json() : null)
-        .then((v) => { if (v) setCoupons(v as typeof seedCoupons); })
-        .catch(() => {});
-      fetch("/api/admin/config?key=productReviews")
-        .then((r) => r.ok ? r.json() : null)
-        .then((v) => { if (v) setProductReviews(v as ProductReview[]); })
-        .catch(() => {});
-    }
+  // The admin panel edits the live values, so it loads them uncached.
+  useEffect(() => {
+    if (!isAdminRoute || adminReady || !hydrated) return;
+    let stale = false;
+    fetch("/api/admin/config", { cache: "no-store" })
+      .then((r) => {
+        if (r.status === 403) return null; // not signed in yet
+        if (!r.ok) throw new Error("load failed");
+        return r.json();
+      })
+      .then((db: Record<string, unknown> | null) => {
+        if (!db || stale) return;
+        applyDbConfig(db);
+        setCoupons((db.coupons as AdminCoupon[] | undefined) ?? seedCoupons);
+        setProductReviews((db.productReviews as ProductReview[] | undefined) ?? []);
+        setAdminReady(true);
+      })
+      .catch(() => { if (!stale) setSaveStatus("error"); });
+    return () => { stale = true; };
+  }, [isAdminRoute, adminReady, hydrated, pathname]);
+
+  useEffect(() => {
+    const warnIfSaving = (e: BeforeUnloadEvent) => {
+      if (pendingSaves.current > 0) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", warnIfSaving);
+    return () => window.removeEventListener("beforeunload", warnIfSaving);
   }, []);
 
   useEffect(() => {
@@ -511,49 +525,61 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(BEST_SELLERS_KEY, JSON.stringify(bestSellersSlugs));
   }, [bestSellersSlugs, hydrated]);
 
-  // Sync to DB (fire-and-forget — never blocks the UI), tracking a shared
-  // saveStatus so the admin UI can show real save confirmation instead of
-  // changes silently happening in the background.
+  // Saves are debounced and sent one at a time per key, so quick typing can't
+  // leave an older value in the DB. saveStatus drives the admin save indicator.
   const syncDb = (key: string, value: unknown) => {
-    // Public pages never mutate this data — only admin page components call
-    // the setters that lead here — so skip the (always-403) write outside
-    // /admin rather than firing it on every public page view.
-    if (!isAdminRoute) return;
-    pendingSaves.current += 1;
+    if (!isAdminRoute || !adminReady) return;
+    const json = JSON.stringify(value);
+    if (!(key in savedJson.current)) {
+      savedJson.current[key] = json;
+      return;
+    }
+    const hadTimer = key in saveTimers.current;
+    clearTimeout(saveTimers.current[key]);
+    if (!hadTimer) {
+      if (json === savedJson.current[key]) return;
+      pendingSaves.current += 1;
+    }
     setSaveStatus("saving");
-    fetch("/api/admin/config", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key, value }),
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error("save failed");
-      })
-      .catch(() => {
-        setSaveStatus("error");
-      })
-      .finally(() => {
-        pendingSaves.current -= 1;
-        if (pendingSaves.current === 0) {
-          setSaveStatus((cur) => (cur === "error" ? "error" : "saved"));
-        }
-      });
+    saveTimers.current[key] = setTimeout(() => {
+      delete saveTimers.current[key];
+      savedJson.current[key] = json;
+      saveChains.current[key] = (saveChains.current[key] ?? Promise.resolve())
+        .then(() => fetch("/api/admin/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: `{"key":${JSON.stringify(key)},"value":${json}}`,
+        }))
+        .then((res) => {
+          if (!res.ok) throw new Error("save failed");
+          return true;
+        })
+        .catch(() => {
+          savedJson.current[key] = ""; // unknown now, so the next change is always sent
+          return false;
+        })
+        .then((ok) => {
+          pendingSaves.current -= 1;
+          if (!ok) setSaveStatus("error");
+          else if (pendingSaves.current === 0) setSaveStatus("saved");
+        });
+    }, 500);
   };
 
-  useEffect(() => { if (hydrated) syncDb("banners", { heroSlidesAdmin, promoStrips }); }, [heroSlidesAdmin, promoStrips, hydrated]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (hydrated) syncDb("homepage", homepageSections); }, [homepageSections, hydrated]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (hydrated) syncDb("testimonials", testimonials); }, [testimonials, hydrated]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (hydrated) syncDb("collections", collections); }, [collections, hydrated]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (hydrated) syncDb("coupons", coupons); }, [coupons, hydrated]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (hydrated) syncDb("settings", settings); }, [settings, hydrated]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (hydrated) syncDb("newArrivals", newArrivalsSlugs); }, [newArrivalsSlugs, hydrated]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (hydrated) syncDb("bestSellers", bestSellersSlugs); }, [bestSellersSlugs, hydrated]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (hydrated) syncDb("productReviews", productReviews); }, [productReviews, hydrated]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { syncDb("banners", { heroSlidesAdmin, promoStrips }); }, [heroSlidesAdmin, promoStrips, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { syncDb("homepage", homepageSections); }, [homepageSections, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { syncDb("testimonials", testimonials); }, [testimonials, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { syncDb("collections", collections); }, [collections, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { syncDb("coupons", coupons); }, [coupons, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { syncDb("settings", settings); }, [settings, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { syncDb("newArrivals", newArrivalsSlugs); }, [newArrivalsSlugs, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { syncDb("bestSellers", bestSellersSlugs); }, [bestSellersSlugs, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { syncDb("productReviews", productReviews); }, [productReviews, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!hydrated) return;
     localStorage.setItem(CATEGORY_IMAGES_KEY, JSON.stringify(categoryImages));
     syncDb("categoryImages", categoryImages);
-  }, [categoryImages, hydrated]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [categoryImages, hydrated, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateSettings = (updates: Partial<SiteSettings>) => {
     setSettings((prev) => ({ ...prev, ...updates }));
@@ -681,7 +707,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     const id = `coupon-${Date.now()}`;
     setCoupons((prev) => [
       ...prev,
-      { id, code: "NEWCODE", type: "percent", value: 10, minOrderInPaise: 0, expiresAt: "2026-12-31", active: true },
+      { id, code: "", type: "percent", value: 10, minOrderInPaise: 0, expiresAt: `${new Date().getFullYear() + 1}-12-31`, active: true, showOnProduct: false },
     ]);
   };
 
@@ -715,7 +741,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     if (!hydrated) return;
     localStorage.setItem(REELS_KEY, JSON.stringify(reels));
     syncDb("reels", reels);
-  }, [reels, hydrated]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [reels, hydrated, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addReel = () => {
     const id = `reel-${Date.now()}`;
@@ -743,7 +769,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     if (!hydrated) return;
     localStorage.setItem(TRUST_BADGES_KEY, JSON.stringify(trustBadges));
     syncDb("trustBadges", trustBadges);
-  }, [trustBadges, hydrated]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [trustBadges, hydrated, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateTrustBadge = (id: string, updates: Partial<TrustBadge>) => {
     setTrustBadges((prev) => prev.map((b) => (b.id === id ? { ...b, ...updates } : b)));

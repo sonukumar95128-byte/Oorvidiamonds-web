@@ -1,61 +1,58 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   colorOptions,
   formatRupee,
-  getCoupons,
   getPriceBreakup,
   getSizeOptions,
-  purityOptions,
   type Category,
 } from "@/lib/dummy-images";
 import { useCart } from "@/lib/cart-store";
 import { useWishlist } from "@/lib/wishlist-store";
+import { useToast } from "@/lib/toast-store";
+import { getStoredCoupon, setStoredCoupon } from "@/lib/coupon-storage";
+import { couponDiscount, couponSummary, lineKey, type CouponOffer, type PurityPrice } from "@/lib/pricing";
 import { SizeGuideModal } from "@/components/SizeGuideModal";
 
 type ProductPurchasePanelProps = {
   slug: string;
   sku: string;
   name: string;
-  price: string;
-  originalPrice?: string;
-  rating: number;
-  reviewCount: number;
+  purityPrices: PurityPrice[];
+  basePurity: string;
+  offers: CouponOffer[];
   category: Category;
   description: string;
   attributes?: Record<string, string>;
 };
 
-function discountPercent(price: string, originalPrice?: string): number | null {
-  if (!originalPrice) return null;
-  const p = Number(price.replace(/[^0-9]/g, ""));
-  const o = Number(originalPrice.replace(/[^0-9]/g, ""));
-  if (!o || o <= p) return null;
-  return Math.round(((o - p) / o) * 100);
+function discountPercent(price: number, originalPrice?: number): number | null {
+  if (!originalPrice || originalPrice <= price) return null;
+  return Math.round(((originalPrice - price) / originalPrice) * 100);
 }
 
 export function ProductPurchasePanel({
   slug,
   sku,
   name,
-  price,
-  originalPrice,
-  rating,
-  reviewCount,
+  purityPrices,
+  basePurity,
+  offers,
   category,
   description,
   attributes,
 }: ProductPurchasePanelProps) {
   const { items, addItem } = useCart();
-  const inBag = items.some((i) => i.slug === slug);
+  const { showToast } = useToast();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const wishlisted = isWishlisted(slug);
-  const [color, setColor] = useState(colorOptions[2].label);
-  const goldKarat = attributes?.["Gold Karat"] ?? purityOptions[0];
-  const purityChoices = ["14K", "18K"];
-  const [purity, setPurity] = useState(purityChoices[0]);
+  const ownColor = colorOptions.find((c) => attributes?.["Gold Colour"]?.startsWith(c.label));
+  const [color, setColor] = useState((ownColor ?? colorOptions[2]).label);
+  const [purity, setPurity] = useState(basePurity);
+  const { price: amount, originalPrice: originalAmount } = purityPrices.find((p) => p.purity === purity) ?? purityPrices[0];
+  const price = formatRupee(amount);
   const sizeOptions = getSizeOptions(category);
   const sizeLabel = category === "Rings" ? "Ring Size" : category === "Bracelets" ? "Bracelet Size" : "Length";
   const [size, setSize] = useState(sizeOptions[0]);
@@ -64,6 +61,18 @@ export function ProductPurchasePanel({
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
   const [showSizeGuide, setShowSizeGuide] = useState(false);
   const [openAcc, setOpenAcc] = useState(0);
+
+  const variant = { purity, color, size };
+  const inBag = items.some((i) => lineKey(i) === lineKey({ slug, ...variant }));
+
+  useEffect(() => setAppliedCoupon(getStoredCoupon()), []);
+
+  const toggleCoupon = (code: string) => {
+    const next = appliedCoupon === code ? null : code;
+    setAppliedCoupon(next);
+    setStoredCoupon(next);
+    showToast(next ? `${code} will be applied in your bag` : `${code} removed`);
+  };
 
   const checkDelivery = () => {
     if (!/^\d{6}$/.test(pincode)) {
@@ -76,9 +85,9 @@ export function ProductPurchasePanel({
     setDeliveryMessage({ text: `Delivers by ${formatted}, free & insured.`, error: false });
   };
 
-  const discount = discountPercent(price, originalPrice);
+  const discount = discountPercent(amount, originalAmount);
   const breakup = getPriceBreakup(price);
-  const coupons = getCoupons(price);
+  const coupons = offers.filter((c) => amount * 100 >= c.minOrderInPaise);
 
   const accordions = [
     {
@@ -104,7 +113,7 @@ export function ProductPurchasePanel({
           <table className="w-full text-[13.5px]">
             <tbody>
               {[
-                [goldKarat, breakup.gold],
+                [`Gold (${purity})`, breakup.gold],
                 ["Diamond", breakup.diamond],
                 ["Other Stones", breakup.otherStones],
                 ["Making Charge", breakup.making],
@@ -140,12 +149,6 @@ export function ProductPurchasePanel({
   return (
     <div>
       <div className="flex items-center gap-3.5 text-[13.5px] mb-5">
-        <span className="flex items-center gap-1 text-gold text-sm">
-          {"★".repeat(Math.round(rating))}
-          {"☆".repeat(5 - Math.round(rating))}
-        </span>
-        <span className="text-ink/50">{rating.toFixed(1)} · {reviewCount} reviews</span>
-        <span className="text-ink/30">·</span>
         <span className="text-[#1F7A45]">In stock</span>
         <span className="text-ink/30">·</span>
         <span className="text-ink/50 tracking-[1px]">SKU: {sku}</span>
@@ -153,9 +156,9 @@ export function ProductPurchasePanel({
 
       <div className="flex items-baseline gap-3.5 flex-wrap">
         <span className="font-sans text-[32px] font-medium text-brand">{price}</span>
-        {originalPrice && <span className="text-ink/40 line-through text-lg">{originalPrice}</span>}
+        {discount && originalAmount && <span className="text-ink/40 line-through text-lg">{formatRupee(originalAmount)}</span>}
         {discount && (
-          <span className="text-xs tracking-[1px] uppercase text-[#1F7A45]">{discount}% off on making charges</span>
+          <span className="text-xs tracking-[1px] uppercase text-[#1F7A45]">{discount}% off</span>
         )}
       </div>
       <p className="text-[13px] text-ink/50 mt-1.5 mb-7">Inclusive of all taxes · Price breakup available below</p>
@@ -167,11 +170,11 @@ export function ProductPurchasePanel({
             <div key={c.code} className="rounded-lg border border-gold/40 bg-gold-light/10 p-3">
               <p className="text-xs font-medium text-brand mb-1">Special offer</p>
               <p className="text-sm text-ink/80">
-                Pay <span className="font-semibold text-brand">{formatRupee(breakup.total - c.discountInPaise)}</span> at checkout
+                Pay <span className="font-semibold text-brand">{formatRupee(amount - couponDiscount(c, amount))}</span> at checkout
               </p>
-              <p className="text-xs text-ink/50 mt-1">{c.label}</p>
+              <p className="text-xs text-ink/50 mt-1">{couponSummary(c)}</p>
               <button
-                onClick={() => setAppliedCoupon(appliedCoupon === c.code ? null : c.code)}
+                onClick={() => toggleCoupon(c.code)}
                 className={
                   "mt-2 rounded-full px-3 py-1 text-xs font-medium transition-colors " +
                   (appliedCoupon === c.code ? "bg-brand text-gold-light" : "bg-gold text-brand hover:bg-gold-light")
@@ -205,7 +208,7 @@ export function ProductPurchasePanel({
       {/* Gold Purity */}
       <div className="text-xs tracking-[2px] uppercase text-brand mb-3">Gold Purity</div>
       <div className="flex flex-wrap gap-3 mb-7">
-        {purityChoices.map((p) => (
+        {purityPrices.map(({ purity: p }) => (
           <button
             key={p}
             onClick={() => setPurity(p)}
@@ -257,7 +260,7 @@ export function ProductPurchasePanel({
           </Link>
         ) : (
           <button
-            onClick={() => addItem(slug)}
+            onClick={() => addItem(slug, variant)}
             className="flex-1 rounded-lg bg-brand px-6 py-[17px] text-[13.5px] tracking-[3px] uppercase text-gold-light hover:bg-brand-secondary transition-colors"
           >
             Add to Cart
@@ -265,7 +268,7 @@ export function ProductPurchasePanel({
         )}
         <Link
           href="/checkout"
-          onClick={() => !inBag && addItem(slug)}
+          onClick={() => !inBag && addItem(slug, variant)}
           className="flex-1 text-center rounded-lg bg-gold px-6 py-[17px] text-[13.5px] tracking-[3px] uppercase font-medium text-brand hover:bg-gold-light transition-colors"
         >
           Buy Now

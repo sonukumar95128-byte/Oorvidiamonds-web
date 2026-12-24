@@ -19,6 +19,9 @@ import {
   slugToCategory,
   styleTags,
 } from "@/lib/dummy-images";
+import { baseKaratOf, karatLabel, publicOffers, purityPricesFor } from "@/lib/pricing";
+import { getPricingConfig } from "@/lib/pricing-server";
+import { siteUrl } from "@/lib/site-url";
 
 // Render dynamically on demand — avoids pre-building all 196 product pages during
 // deployment, which uses too much memory on Hostinger's server.
@@ -34,7 +37,7 @@ export async function generateMetadata({
 
   if (!product) return { title: "Product not found — Oorvi Diamonds" };
 
-  const title = `${product.name} | Oorvi Diamonds`;
+  const title = `${product.name} ${product.sku} | Oorvi Diamonds`;
   const description = product.description.slice(0, 155);
 
   return {
@@ -66,6 +69,8 @@ export default async function ProductDetailPage({
 
   const related = dummyProducts.filter((p) => p.category === category && p.slug !== product.slug).slice(0, 4);
 
+  const pricing = await getPricingConfig();
+
   const productJsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -74,12 +79,9 @@ export default async function ProductDetailPage({
     description: product.description,
     sku: product.sku,
     brand: { "@type": "Brand", name: "Oorvi Diamonds" },
-    aggregateRating: product.reviewCount > 0
-      ? { "@type": "AggregateRating", ratingValue: product.rating, reviewCount: product.reviewCount }
-      : undefined,
     offers: {
       "@type": "Offer",
-      url: `${process.env.NEXT_PUBLIC_SITE_URL ?? ""}/jewellery/${categorySlug}/${productSlug}`,
+      url: `${siteUrl}/jewellery/${categorySlug}/${productSlug}`,
       priceCurrency: "INR",
       price: priceToNumber(product.price),
       availability: product.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
@@ -114,10 +116,9 @@ export default async function ProductDetailPage({
               slug={product.slug}
               sku={product.sku ?? product.slug.toUpperCase().replace(/-/g, "").slice(0, 12)}
               name={product.name}
-              price={product.price}
-              originalPrice={product.originalPrice}
-              rating={product.rating}
-              reviewCount={product.reviewCount}
+              purityPrices={purityPricesFor(product, pricing)}
+              basePurity={karatLabel(baseKaratOf(product) ?? 14)}
+              offers={publicOffers(pricing.coupons)}
               category={category}
               description={product.description}
               attributes={product.attributes}
@@ -129,8 +130,6 @@ export default async function ProductDetailPage({
           <ProductTabs
             productSlug={product.slug}
             description={product.description}
-            rating={product.rating}
-            reviewCount={product.reviewCount}
             attributes={product.attributes}
           />
           <ProductTags categoryTags={getCategoryTags(category)} tags={styleTags} />

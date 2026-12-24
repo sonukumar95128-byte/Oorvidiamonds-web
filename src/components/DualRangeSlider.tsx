@@ -1,23 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { formatRupee } from "@/lib/dummy-images";
 
 type DualRangeSliderProps = {
   min: number;
   max: number;
   step?: number;
+  low: number;
+  high: number;
+  onChange: (low: number, high: number) => void;
 };
 
-function formatRupee(n: number) {
-  return "₹" + n.toLocaleString("en-IN");
-}
-
-export function DualRangeSlider({ min, max, step = 100 }: DualRangeSliderProps) {
-  const [low, setLow] = useState(min);
-  const [high, setHigh] = useState(max);
-
-  const lowPercent = ((low - min) / (max - min)) * 100;
-  const highPercent = ((high - min) / (max - min)) * 100;
+export function DualRangeSlider({ min, max, step = 100, low, high, onChange }: DualRangeSliderProps) {
+  const span = max - min || 1;
+  const lowPercent = ((low - min) / span) * 100;
+  const highPercent = ((high - min) / span) * 100;
 
   return (
     <div>
@@ -28,20 +25,22 @@ export function DualRangeSlider({ min, max, step = 100 }: DualRangeSliderProps) 
         />
         <input
           type="range"
+          aria-label="Minimum price"
           min={min}
           max={max}
           step={step}
           value={low}
-          onChange={(e) => setLow(Math.min(Number(e.target.value), high - step))}
+          onChange={(e) => onChange(Math.min(Number(e.target.value), high - step), high)}
           className="range-thumb absolute inset-0 w-full appearance-none bg-transparent"
         />
         <input
           type="range"
+          aria-label="Maximum price"
           min={min}
           max={max}
           step={step}
           value={high}
-          onChange={(e) => setHigh(Math.max(Number(e.target.value), low + step))}
+          onChange={(e) => onChange(low, Math.max(Number(e.target.value), low + step))}
           className="range-thumb absolute inset-0 w-full appearance-none bg-transparent"
         />
       </div>

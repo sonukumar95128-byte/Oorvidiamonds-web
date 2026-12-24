@@ -1,7 +1,6 @@
 ﻿"use client";
 
 import { useAdmin, type CouponType } from "@/lib/admin-store";
-import { formatRupee } from "@/lib/dummy-images";
 
 export default function AdminOffersPage() {
   const { coupons, addCoupon, updateCoupon, toggleCoupon, deleteCoupon } = useAdmin();
@@ -17,7 +16,7 @@ export default function AdminOffersPage() {
         </button>
       </div>
 
-      <div className="rounded-xl border border-beige bg-white overflow-hidden">
+      <div className="rounded-xl border border-beige bg-white overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-beige/50 text-left text-xs text-ink/50">
             <tr>
@@ -27,6 +26,7 @@ export default function AdminOffersPage() {
               <th className="px-4 py-2">Min order</th>
               <th className="px-4 py-2">Expires</th>
               <th className="px-4 py-2">Active</th>
+              <th className="px-4 py-2">Show on product page</th>
               <th className="px-4 py-2"></th>
             </tr>
           </thead>
@@ -37,6 +37,8 @@ export default function AdminOffersPage() {
                   <input
                     value={c.code}
                     onChange={(e) => updateCoupon(c.id, { code: e.target.value.toUpperCase() })}
+                    placeholder="CODE"
+                    aria-label="Coupon code"
                     className="w-28 rounded-lg border border-beige px-2 py-1 text-sm font-medium text-brand uppercase focus:outline-none focus:ring-1 focus:ring-gold"
                   />
                 </td>
@@ -67,7 +69,17 @@ export default function AdminOffersPage() {
                   </div>
                 </td>
                 <td className="px-4 py-2 text-ink/70">
-                  {c.minOrderInPaise === 0 ? "No minimum" : formatRupee(c.minOrderInPaise / 100)}
+                  <div className="flex items-center gap-1">
+                    <span className="text-ink/50 text-xs">₹</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={c.minOrderInPaise / 100}
+                      onChange={(e) => updateCoupon(c.id, { minOrderInPaise: Number(e.target.value) * 100 })}
+                      aria-label="Minimum order"
+                      className="w-24 rounded-lg border border-beige px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-gold"
+                    />
+                  </div>
                 </td>
                 <td className="px-4 py-2">
                   <input
@@ -91,6 +103,15 @@ export default function AdminOffersPage() {
                     />
                   </button>
                 </td>
+                <td className="px-4 py-2">
+                  <input
+                    type="checkbox"
+                    checked={c.showOnProduct !== false}
+                    onChange={(e) => updateCoupon(c.id, { showOnProduct: e.target.checked })}
+                    aria-label="Show on product page"
+                    className="h-4 w-4 accent-[#40080D]"
+                  />
+                </td>
                 <td className="px-4 py-2 text-right">
                   <button onClick={() => deleteCoupon(c.id)} className="text-xs text-ink/50 hover:text-red-500">
                     Delete
@@ -100,7 +121,7 @@ export default function AdminOffersPage() {
             ))}
             {coupons.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-ink/40">
+                <td colSpan={8} className="px-4 py-8 text-center text-ink/40">
                   No coupons yet.
                 </td>
               </tr>

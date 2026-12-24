@@ -1,3 +1,5 @@
+import { contactEmail, displayPhone } from "@/lib/contact";
+
 export const metadata = { title: "Store Locator — Oorvi Diamonds" };
 
 export default function StoreLocatorPage() {
@@ -6,12 +8,10 @@ export default function StoreLocatorPage() {
       <h1 className="font-heading text-3xl text-brand mb-6">Store Locator</h1>
 
       <div className="rounded-xl border border-beige bg-white p-6">
-        <p className="text-sm font-medium text-brand mb-1">Oorvi Diamonds — Flagship Store</p>
-        <p className="text-sm text-ink/70 mb-3">
-          [Store address] · [City, State, Pincode]
-        </p>
+        <p className="text-sm font-medium text-brand mb-3">Oorvi Diamonds</p>
         <p className="text-sm text-ink/60">Open Mon-Sat, 10am-7pm IST</p>
-        <p className="text-sm text-ink/60">+91 12345 67890</p>
+        <p className="text-sm text-ink/60">{displayPhone}</p>
+        <a href={`mailto:${contactEmail}`} className="text-sm text-ink/60 hover:text-brand hover:underline">{contactEmail}</a>
       </div>
 
       <p className="mt-6 text-sm text-ink/50">

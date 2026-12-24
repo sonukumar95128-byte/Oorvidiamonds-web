@@ -14,10 +14,10 @@ import {
   categoryImages as defaultCategoryImages,
   categoryToSlug,
   dummyProducts,
-  dummyTestimonials,
   heroSlides,
   productImages,
   collectionImages,
+  withoutSampleTestimonials,
 } from "@/lib/dummy-images";
 import type {
   AdminReel,
@@ -54,16 +54,6 @@ const defaultCollections: AdminCollection[] = [
   { id: "gifting", title: "Gifting", slug: "gifting", image: collectionImages.Gifting, productSlugs: [], enabled: true },
   { id: "oorvi-diamond", title: "Oorvi Diamond", slug: "oorvi-diamond", image: collectionImages["Oorvi Diamond"], productSlugs: [], enabled: true },
 ];
-
-const defaultTestimonials: AdminTestimonial[] = dummyTestimonials.map((t, i) => ({
-  id: `testimonial-${i + 1}`,
-  name: t.name,
-  rating: t.rating,
-  text: t.text,
-  avatar: t.avatar,
-  status: "approved" as const,
-  featured: i === 0,
-}));
 
 const defaultTrustBadges: TrustBadge[] = [
   { id: "badge-1", icon: "✦", label: "Certified Diamonds", sub: "Every diamond is independently certified for cut, clarity and carat.", enabled: true },
@@ -107,7 +97,7 @@ export default async function Home() {
 
   // Content
   const collections: AdminCollection[] = (db.collections as AdminCollection[]) ?? defaultCollections;
-  const testimonials: AdminTestimonial[] = (db.testimonials as AdminTestimonial[]) ?? defaultTestimonials;
+  const testimonials: AdminTestimonial[] = withoutSampleTestimonials((db.testimonials as AdminTestimonial[]) ?? []);
   const reels: AdminReel[] = (db.reels as AdminReel[]) ?? [];
   const trustBadges: TrustBadge[] = (db.trustBadges as TrustBadge[]) ?? defaultTrustBadges;
   const catImages: Record<string, string> = (db.categoryImages as Record<string, string>) ?? {};
@@ -128,6 +118,7 @@ export default async function Home() {
 
   return (
     <div className="pb-16">
+      <h1 className="sr-only">Oorvi Diamonds — Fine Diamond Jewellery</h1>
       {/* Announcement handled globally by AnnouncementBar in SiteChrome */}
 
       {/* Hero — peeking carousel */}
@@ -266,19 +257,14 @@ export default async function Home() {
 
       <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-10">
         {/* Testimonials */}
-        {isOn("testimonials") && (
+        {isOn("testimonials") && liveTestimonials.length > 0 && (
           <section className="py-12 sm:py-[90px]">
             <Reveal className="text-center mb-12">
               <p className="text-xs tracking-[5px] uppercase text-gold mb-3.5">Loved by many</p>
               <h2 className="font-heading text-4xl sm:text-[44px] text-brand">What Our Customers Say</h2>
-              <p className="font-light text-sm sm:text-base text-ink/60 mt-3.5">★ 4.8 average · 12,400+ verified reviews</p>
             </Reveal>
             <Reveal>
-              {liveTestimonials.length > 0 ? (
-                <TestimonialsCarousel testimonials={liveTestimonials} />
-              ) : (
-                <p className="text-center text-sm text-ink/40 py-8">No approved testimonials yet.</p>
-              )}
+              <TestimonialsCarousel testimonials={liveTestimonials} />
             </Reveal>
           </section>
         )}

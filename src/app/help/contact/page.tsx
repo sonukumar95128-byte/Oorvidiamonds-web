@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { contactEmail, displayPhone, whatsappNumber } from "@/lib/contact";
 
 export default function ContactPage() {
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
 
-  const whatsappNumber = process.env.NEXT_PUBLIC_WHATSAPP_BUSINESS_NUMBER ?? "";
   const whatsappHref = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
     `Hi Oorvi Diamonds, my name is ${name || "[name]"}.\n\n${message || "[message]"}`
   )}`;
@@ -21,11 +21,11 @@ export default function ContactPage() {
       <div className="rounded-xl border border-beige bg-white p-5 mb-8 space-y-2 text-sm">
         <p>
           <span className="text-ink/50">Phone / WhatsApp:</span>{" "}
-          <span className="text-brand font-medium">+91 12345 67890</span>
+          <span className="text-brand font-medium">{displayPhone}</span>
         </p>
         <p>
           <span className="text-ink/50">Email:</span>{" "}
-          <span className="text-brand font-medium">hello@oorvidiamonds.com</span>
+          <a href={`mailto:${contactEmail}`} className="text-brand font-medium hover:underline">{contactEmail}</a>
         </p>
         <p>
           <span className="text-ink/50">Hours:</span> Mon-Sat, 10am-7pm IST

@@ -313,8 +313,7 @@ export const realProducts: RealProduct[] = [
     "image": "https://res.cloudinary.com/sbj4xmfv/image/upload/ALB00243-1.webp",
     "gallery": [
       "https://res.cloudinary.com/sbj4xmfv/image/upload/ALB00243-1.webp",
-      "https://res.cloudinary.com/sbj4xmfv/image/upload/ALB00243-2.webp",
-      "https://res.cloudinary.com/sbj4xmfv/image/upload/ALB00243-3.webp"
+      "https://res.cloudinary.com/sbj4xmfv/image/upload/ALB00243-2.webp"
     ],
     "category": "Bracelets",
     "stock": 50,
@@ -780,8 +779,7 @@ export const realProducts: RealProduct[] = [
     "originalPrice": "₹21,354",
     "image": "https://res.cloudinary.com/sbj4xmfv/image/upload/ALR00816-1.webp",
     "gallery": [
-      "https://res.cloudinary.com/sbj4xmfv/image/upload/ALR00816-1.webp",
-      "https://res.cloudinary.com/sbj4xmfv/image/upload/ALR00816-2.webp"
+      "https://res.cloudinary.com/sbj4xmfv/image/upload/ALR00816-1.webp"
     ],
     "category": "Rings",
     "stock": 50,
@@ -2046,8 +2044,7 @@ export const realProducts: RealProduct[] = [
     "image": "https://res.cloudinary.com/sbj4xmfv/image/upload/ANP00063-1.webp",
     "gallery": [
       "https://res.cloudinary.com/sbj4xmfv/image/upload/ANP00063-1.webp",
-      "https://res.cloudinary.com/sbj4xmfv/image/upload/ANP00063-2.webp",
-      "https://res.cloudinary.com/sbj4xmfv/image/upload/ANP00063-3.webp"
+      "https://res.cloudinary.com/sbj4xmfv/image/upload/ANP00063-2.webp"
     ],
     "category": "Nose Pins",
     "stock": 50,
@@ -3448,8 +3445,7 @@ export const realProducts: RealProduct[] = [
     "gallery": [
       "https://res.cloudinary.com/sbj4xmfv/image/upload/APS00312-N-1.webp",
       "https://res.cloudinary.com/sbj4xmfv/image/upload/APS00312-N-2.webp",
-      "https://res.cloudinary.com/sbj4xmfv/image/upload/APS00312-N-3.webp",
-      "https://res.cloudinary.com/sbj4xmfv/image/upload/APS00312-N-4.webp"
+      "https://res.cloudinary.com/sbj4xmfv/image/upload/APS00312-N-3.webp"
     ],
     "category": "Pendants",
     "stock": 50,

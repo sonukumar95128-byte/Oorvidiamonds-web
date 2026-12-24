@@ -27,51 +27,66 @@ function FilterSection({ title, children, defaultOpen = true }: FilterSectionPro
   );
 }
 
-function Checkbox({
-  label,
-  checked,
+function PillGroup({
+  options,
+  selected,
   onChange,
 }: {
-  label: string;
-  checked?: boolean;
-  onChange?: () => void;
+  options: string[];
+  selected: string[];
+  onChange: (next: string[]) => void;
 }) {
   return (
-    <label className="flex items-center gap-2.5 text-sm text-ink/70 cursor-pointer">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={onChange}
-        className="h-4 w-4 rounded-[4px] border-[#B8A88A] accent-brand focus:ring-1 focus:ring-gold"
-      />
-      {label}
-    </label>
+    <div className="flex flex-wrap gap-2">
+      {options.map((option) => {
+        const active = selected.includes(option);
+        return (
+          <button
+            key={option}
+            aria-pressed={active}
+            onClick={() => onChange(active ? selected.filter((o) => o !== option) : [...selected, option])}
+            className={
+              "rounded-full border px-3.5 py-1.5 text-xs transition-colors " +
+              (active ? "border-brand bg-brand text-gold-light" : "border-[#D8C6A4] text-ink/70 hover:border-brand")
+            }
+          >
+            {option}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
-function Pill({ label }: { label: string }) {
-  const [active, setActive] = useState(false);
-  return (
-    <button
-      onClick={() => setActive((a) => !a)}
-      className={
-        "rounded-full border px-3.5 py-1.5 text-xs transition-colors " +
-        (active ? "border-brand bg-brand text-gold-light" : "border-[#D8C6A4] text-ink/70 hover:border-brand")
-      }
-    >
-      {label}
-    </button>
-  );
-}
+export type ProductFilters = {
+  price: [number, number] | null; // null = full range
+  colours: string[];
+  karats: string[];
+};
+
+export const noFilters: ProductFilters = { price: null, colours: [], karats: [] };
 
 type FilterSidebarProps = {
   priceMin: number;
   priceMax: number;
+  colourOptions: string[];
+  karatOptions: string[];
+  filters: ProductFilters;
+  onChange: (filters: ProductFilters) => void;
   activeCategories?: string[];
   mobileMode?: boolean; // inside drawer — hide heading, remove sticky/border styles
 };
 
-export function FilterSidebar({ priceMin, priceMax, activeCategories = [], mobileMode = false }: FilterSidebarProps) {
+export function FilterSidebar({
+  priceMin,
+  priceMax,
+  colourOptions,
+  karatOptions,
+  filters,
+  onChange,
+  activeCategories = [],
+  mobileMode = false,
+}: FilterSidebarProps) {
   const router = useRouter();
 
   const toggleCategory = (slug: string) => {
@@ -84,7 +99,12 @@ export function FilterSidebar({ priceMin, priceMax, activeCategories = [], mobil
     else router.push(`/jewellery?category=${next.join(",")}`);
   };
 
-  const clearAll = () => router.push("/jewellery");
+  const [low, high] = filters.price ?? [priceMin, priceMax];
+
+  const clearAll = () => {
+    onChange(noFilters);
+    if (activeCategories.length > 0) router.push("/jewellery");
+  };
 
   return (
     <aside
@@ -126,56 +146,30 @@ export function FilterSidebar({ priceMin, priceMax, activeCategories = [], mobil
       </div>
 
       <FilterSection title="Price">
-        <DualRangeSlider min={priceMin} max={priceMax} step={100} />
+        <DualRangeSlider
+          min={priceMin}
+          max={priceMax}
+          low={low}
+          high={high}
+          onChange={(lo, hi) => onChange({ ...filters, price: lo <= priceMin && hi >= priceMax ? null : [lo, hi] })}
+        />
       </FilterSection>
 
-      <FilterSection title="Metal type">
-        <div className="flex flex-wrap gap-2">
-          {["Yellow gold", "Rose gold", "White gold", "Platinum", "Silver"].map((m) => (
-            <Pill key={m} label={m} />
-          ))}
-        </div>
-      </FilterSection>
+      {colourOptions.length > 1 && (
+        <FilterSection title="Gold colour">
+          <PillGroup options={colourOptions} selected={filters.colours} onChange={(colours) => onChange({ ...filters, colours })} />
+        </FilterSection>
+      )}
 
-      <FilterSection title="Gold karat">
-        <div className="flex gap-2">
-          {["14k", "18k", "22k"].map((k) => (
-            <Pill key={k} label={k} />
-          ))}
-        </div>
-      </FilterSection>
+      {karatOptions.length > 1 && (
+        <FilterSection title="Gold karat">
+          <PillGroup options={karatOptions} selected={filters.karats} onChange={(karats) => onChange({ ...filters, karats })} />
+        </FilterSection>
+      )}
 
-      <FilterSection title="Diamond type">
-        {["Natural", "Lab-grown", "Solitaire", "No diamond"].map((d) => (
-          <Checkbox key={d} label={d} />
-        ))}
-      </FilterSection>
-
-      <FilterSection title="Diamond colour">
-        <div className="flex gap-2">
-          {["D-F", "G-H", "I-J"].map((c) => (
-            <Pill key={c} label={c} />
-          ))}
-        </div>
-      </FilterSection>
-
-      <FilterSection title="Diamond clarity">
-        <div className="flex gap-2">
-          {["VVS", "VS", "SI"].map((c) => (
-            <Pill key={c} label={c} />
-          ))}
-        </div>
-      </FilterSection>
-
-      <FilterSection title="Occasion" defaultOpen={false}>
-        {["Bridal", "Everyday Light", "Gifting"].map((o) => (
-          <Checkbox key={o} label={o} />
-        ))}
-      </FilterSection>
-
-      <FilterSection title="Availability" defaultOpen={false}>
-        <Checkbox label="In stock only" />
-      </FilterSection>
+      {mobileMode && (
+        <button onClick={clearAll} className="mt-5 text-sm text-gold border-b border-[#D8C6A4]">Clear all</button>
+      )}
     </aside>
   );
 }

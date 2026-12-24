@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Razorpay from "razorpay";
+import { getPrisma } from "@/lib/prisma";
+import { getGuestOrders, saveGuestOrders } from "@/lib/guest-orders";
 
 // No auth required — checkout supports guest orders.
 export async function POST(request: NextRequest) {
@@ -11,19 +13,23 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { amountInPaise, receipt } = await request.json();
-
-    if (!amountInPaise || amountInPaise < 100) {
-      return NextResponse.json({ error: "Invalid amount" }, { status: 400 });
+    const { orderId } = await request.json();
+    const prisma = getPrisma();
+    const guestOrder = (await getGuestOrders(prisma)).find((o) => o.id === orderId);
+    if (!guestOrder || guestOrder.status !== "pending_payment" || guestOrder.total < 1) {
+      return NextResponse.json({ error: "Order not found" }, { status: 400 });
     }
 
     const razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret });
 
     const order = await razorpay.orders.create({
-      amount: amountInPaise,
+      amount: Math.round(guestOrder.total * 100),
       currency: "INR",
-      receipt: receipt ?? `order_${Date.now()}`,
+      receipt: guestOrder.id,
     });
+
+    const orders = await getGuestOrders(prisma);
+    await saveGuestOrders(prisma, orders.map((o) => (o.id === guestOrder.id ? { ...o, razorpayOrderId: order.id } : o)));
 
     return NextResponse.json({
       orderId: order.id,

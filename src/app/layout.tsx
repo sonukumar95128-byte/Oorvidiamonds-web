@@ -8,6 +8,7 @@ import { WishlistProvider } from "@/lib/wishlist-store";
 import { CompareProvider } from "@/lib/compare-store";
 import { UserProvider } from "@/lib/user-store";
 import { ToastProvider } from "@/lib/toast-store";
+import { siteUrl } from "@/lib/site-url";
 
 const cormorant = Cormorant_Garamond({
   variable: "--font-cormorant",
@@ -26,12 +27,13 @@ const defaultTitle = "Oorvi Diamonds — Fine Diamond Jewellery";
 const defaultDescription = "Certified diamonds set in 18K gold — handcrafted fine jewellery for every occasion.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000")),
+  metadataBase: new URL(siteUrl),
   title: {
     default: defaultTitle,
     template: "%s",
   },
   description: defaultDescription,
+  alternates: { canonical: "./" }, // each page's own path
   openGraph: {
     siteName,
     title: defaultTitle,

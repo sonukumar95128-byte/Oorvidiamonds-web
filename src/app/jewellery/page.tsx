@@ -1,6 +1,11 @@
 import { CategoryListing } from "@/components/CategoryListing";
 import { dummyProducts, slugToCategory } from "@/lib/dummy-images";
 
+export const metadata = {
+  title: "All Diamond Jewellery | Oorvi Diamonds",
+  description: "Shop rings, earrings, pendants, necklaces, bracelets and nose pins — certified diamonds set in hallmarked gold.",
+};
+
 export default async function JewelleryPage({
   searchParams,
 }: {

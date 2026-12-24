@@ -3,14 +3,12 @@
 import { ProductCard } from "@/components/ProductCard";
 import { categoryToSlug, dummyProducts } from "@/lib/dummy-images";
 import { useRecentlyViewed } from "@/lib/recently-viewed-store";
-import { useAdmin } from "@/lib/admin-store";
 
 export function RecentlyViewed({ excludeSlug }: { excludeSlug?: string }) {
   const slugs = useRecentlyViewed(excludeSlug);
-  const { products } = useAdmin();
 
   const items = slugs
-    .map((slug) => products.find((p) => p.slug === slug) ?? dummyProducts.find((p) => p.slug === slug))
+    .map((slug) => dummyProducts.find((p) => p.slug === slug))
     .filter((p): p is NonNullable<typeof p> => !!p)
     .slice(0, 4);
 

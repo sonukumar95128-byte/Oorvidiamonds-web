@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { FilterSidebar } from "@/components/FilterSidebar";
+import { FilterSidebar, noFilters } from "@/components/FilterSidebar";
 import { InfiniteProductGrid } from "@/components/InfiniteProductGrid";
-import { getPriceRange, type DummyProduct } from "@/lib/dummy-images";
+import { useAdmin } from "@/lib/admin-store";
+import { getPriceRange, priceToNumber, type DummyProduct } from "@/lib/dummy-images";
 
 type CategoryListingProps = {
   title: string;
@@ -19,16 +20,43 @@ const sortOptions = [
   { value: "bestselling", label: "Bestselling" },
 ];
 
+const valuesOf = (products: DummyProduct[], attribute: string) =>
+  [...new Set(products.map((p) => p.attributes?.[attribute]).filter((v): v is string => !!v))].sort();
+
 export function CategoryListing({ title, products, activeCategories }: CategoryListingProps) {
-  const { min, max } = getPriceRange(products);
+  const range = getPriceRange(products);
+  const min = Math.floor(range.min / 100) * 100;
+  const max = Math.ceil(range.max / 100) * 100;
+  const { bestSellersSlugs } = useAdmin();
+  const [filters, setFilters] = useState(noFilters);
   const [filterOpen, setFilterOpen] = useState(false);
   const [sort, setSort] = useState("newest");
 
-  const toNum = (p: string) => Number(p.replace(/[^0-9.]/g, ""));
-  const sortedProducts = [...products].sort((a, b) => {
-    if (sort === "price-asc") return toNum(a.price) - toNum(b.price);
-    if (sort === "price-desc") return toNum(b.price) - toNum(a.price);
-    if (sort === "bestselling") return b.rating - a.rating;
+  const matches = (selected: string[], value?: string) =>
+    selected.length === 0 || (!!value && selected.includes(value));
+  const filtered = products.filter((p) => {
+    const price = priceToNumber(p.price);
+    return (
+      (!filters.price || (price >= filters.price[0] && price <= filters.price[1])) &&
+      matches(filters.colours, p.attributes?.["Gold Colour"]) &&
+      matches(filters.karats, p.attributes?.["Gold Karat"])
+    );
+  });
+
+  const sidebarProps = {
+    priceMin: min,
+    priceMax: max,
+    colourOptions: valuesOf(products, "Gold Colour"),
+    karatOptions: valuesOf(products, "Gold Karat"),
+    filters,
+    onChange: setFilters,
+    activeCategories,
+  };
+
+  const sortedProducts = filtered.sort((a, b) => {
+    if (sort === "price-asc") return priceToNumber(a.price) - priceToNumber(b.price);
+    if (sort === "price-desc") return priceToNumber(b.price) - priceToNumber(a.price);
+    if (sort === "bestselling") return Number(bestSellersSlugs.includes(b.slug)) - Number(bestSellersSlugs.includes(a.slug));
     return 0; // newest = original order
   });
 
@@ -76,12 +104,19 @@ export function CategoryListing({ title, products, activeCategories }: CategoryL
       <div className="grid grid-cols-1 lg:grid-cols-[250px_1fr] gap-10 items-start">
         {/* Desktop sidebar — always visible */}
         <div className="hidden lg:block">
-          <FilterSidebar priceMin={min} priceMax={max} activeCategories={activeCategories} />
+          <FilterSidebar {...sidebarProps} />
         </div>
 
         {/* Products */}
         <div>
-          <InfiniteProductGrid products={sortedProducts} />
+          {sortedProducts.length > 0 ? (
+            <InfiniteProductGrid key={JSON.stringify([filters, sort])} products={sortedProducts} />
+          ) : (
+            <p className="py-16 text-center text-ink/60">
+              No designs match these filters.{" "}
+              <button onClick={() => setFilters(noFilters)} className="text-gold underline hover:text-brand">Clear filters</button>
+            </p>
+          )}
         </div>
       </div>
 
@@ -107,7 +142,7 @@ export function CategoryListing({ title, products, activeCategories }: CategoryL
             </div>
             {/* Scrollable filter content */}
             <div className="overflow-y-auto flex-1 px-5 pb-6">
-              <FilterSidebar priceMin={min} priceMax={max} activeCategories={activeCategories} mobileMode />
+              <FilterSidebar {...sidebarProps} mobileMode />
             </div>
             {/* Apply button */}
             <div className="px-5 py-4 border-t border-beige shrink-0">
@@ -115,7 +150,7 @@ export function CategoryListing({ title, products, activeCategories }: CategoryL
                 onClick={() => setFilterOpen(false)}
                 className="w-full rounded-full bg-brand py-3 text-sm font-medium text-gold-light hover:bg-brand-secondary transition-colors"
               >
-                Apply Filters
+                Show {sortedProducts.length} designs
               </button>
             </div>
           </div>

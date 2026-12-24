@@ -1,11 +1,13 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CheckoutStepper } from "@/components/CheckoutStepper";
-import { dummyProducts, formatRupee, priceToNumber } from "@/lib/dummy-images";
+import { formatRupee } from "@/lib/dummy-images";
 import { useCart } from "@/lib/cart-store";
+import { getStoredCoupon, setStoredCoupon } from "@/lib/coupon-storage";
+import { useQuote } from "@/lib/use-quote";
 
 declare global {
   interface Window {
@@ -52,60 +54,68 @@ const emptyAddress: Address = {
 };
 
 export default function CheckoutPage() {
-  const { items: cart, clearCart } = useCart();
+  const { items: cart, hydrated, clearCart } = useCart();
   const [step, setStep] = useState(1);
   const [address, setAddress] = useState<Address>(emptyAddress);
   const [orderId, setOrderId] = useState<string | null>(null);
   const [placing, setPlacing] = useState(false);
   const [placed, setPlaced] = useState(false);
   const [payError, setPayError] = useState("");
-  const orderSavedRef = useRef(false);
-  const orderIdRef = useRef<string | null>(null);
+  const [couponCode, setCouponCode] = useState<string | null>(null);
+  const [amountDue, setAmountDue] = useState<number | null>(null);
+  const savedOrderRef = useRef<{ request: string; id: string } | null>(null);
 
-  const cartItems = cart
-    .map((line) => {
-      const product = dummyProducts.find((p) => p.slug === line.slug);
-      return product ? { product, quantity: line.quantity } : null;
-    })
-    .filter((i): i is NonNullable<typeof i> => !!i);
+  useEffect(() => setCouponCode(getStoredCoupon()), []);
 
-  const subtotal = useMemo(
-    () => cartItems.reduce((sum, i) => sum + priceToNumber(i.product.price) * i.quantity, 0),
-    [cartItems]
-  );
-  const discount = cartItems.length > 0 ? 1200 : 0;
-  const total = subtotal - discount;
+  const { quote, error: quoteError } = useQuote(cart, couponCode, hydrated);
+  const lines = quote?.lines ?? [];
+  const total = amountDue ?? quote?.total ?? 0;
 
+  const digits = address.phone.replace(/\D/g, "");
+  const phoneValid = address.countryCode === "+91" ? /^[6-9]\d{9}$/.test(digits) : digits.length >= 6 && digits.length <= 15;
+  const pincodeValid = address.country === "India" ? /^[1-9]\d{5}$/.test(address.pincode.trim()) : !!address.pincode.trim();
   const addressValid =
-    address.fullName && address.phone && address.line1 && address.city && address.state && address.pincode;
+    [address.fullName, address.line1, address.city, address.state].every((v) => v.trim()) && phoneValid && pincodeValid;
 
-  // Save order to DB once when moving to step 2
-  const saveOrder = async () => {
-    if (orderSavedRef.current) return;
-    orderSavedRef.current = true;
+  // Payment is charged against the saved order, so checkout can't continue without one.
+  // Going back and changing nothing reuses the same order.
+  const continueToPayment = async () => {
+    const request = JSON.stringify({
+      customerName: address.fullName,
+      phone: `${address.countryCode} ${address.phone}`,
+      address: `${address.line1}${address.landmark ? `, near ${address.landmark}` : ""}, ${address.city}, ${address.state} - ${address.pincode}, ${address.country}`,
+      items: cart,
+      couponCode: quote?.coupon?.code,
+    });
+    setPayError("");
+    if (savedOrderRef.current?.request === request) {
+      setStep(2);
+      return;
+    }
+    setPlacing(true);
     try {
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          customerName: address.fullName,
-          phone: `${address.countryCode} ${address.phone}`,
-          address: `${address.line1}${address.landmark ? `, near ${address.landmark}` : ""}, ${address.city}, ${address.state} - ${address.pincode}, ${address.country}`,
-          items: cartItems.map((i) => ({
-            name: i.product.name,
-            quantity: i.quantity,
-            price: priceToNumber(i.product.price),
-          })),
-          total,
-        }),
+        body: request,
       });
       const data = await res.json();
-      if (data.orderId) {
-        setOrderId(data.orderId);
-        orderIdRef.current = data.orderId;
+      if (!res.ok || !data.orderId) {
+        if (data.couponError) {
+          setStoredCoupon(null);
+          setCouponCode(null);
+        }
+        setPayError(data.couponError ? `${data.error}. We've removed it — please check your new total and continue.` : "Couldn't save your order. Please try again.");
+        return;
       }
+      savedOrderRef.current = { request, id: data.orderId };
+      setOrderId(data.orderId);
+      setAmountDue(data.total);
+      setStep(2);
     } catch {
-      // silently ignore — order capture optional
+      setPayError("Couldn't save your order. Check your connection and try again.");
+    } finally {
+      setPlacing(false);
     }
   };
 
@@ -123,7 +133,7 @@ export default function CheckoutPage() {
       const orderRes = await fetch("/api/razorpay/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amountInPaise: total * 100, receipt: orderIdRef.current ?? undefined }),
+        body: JSON.stringify({ orderId: savedOrderRef.current?.id }),
       });
       const orderData = await orderRes.json();
       if (!orderRes.ok) {
@@ -140,7 +150,7 @@ export default function CheckoutPage() {
         currency: orderData.currency,
         order_id: orderData.orderId,
         name: "Oorvi Diamonds",
-        description: `${cartItems.length} item${cartItems.length > 1 ? "s" : ""}`,
+        description: `${lines.length} item${lines.length > 1 ? "s" : ""}`,
         prefill: {
           name: address.fullName,
           contact: `${address.countryCode}${address.phone}`,
@@ -151,11 +161,12 @@ export default function CheckoutPage() {
             const verifyRes = await fetch("/api/razorpay/verify", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ ...response, orderId: orderIdRef.current }),
+              body: JSON.stringify(response),
             });
             const verifyData = await verifyRes.json();
             if (verifyRes.ok && verifyData.ok) {
               clearCart();
+              setStoredCoupon(null);
               setPlaced(true);
             } else {
               setPayError("Payment could not be verified. If money was deducted, please contact us with your payment ID.");
@@ -191,7 +202,15 @@ export default function CheckoutPage() {
     );
   }
 
-  if (cartItems.length === 0) {
+  if (!hydrated || (cart.length > 0 && !quote)) {
+    return (
+      <p className="px-4 py-20 text-center text-ink/60">
+        {quoteError ? "Couldn't calculate your total. Please refresh the page." : "Loading your order…"}
+      </p>
+    );
+  }
+
+  if (lines.length === 0) {
     return (
       <div className="mx-auto max-w-2xl px-4 sm:px-6 py-20 text-center">
         <p className="text-ink/60 mb-4">Your bag is empty — add something before checking out.</p>
@@ -235,6 +254,7 @@ export default function CheckoutPage() {
                     {countryCodes.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
                   <input
+                    type="tel"
                     placeholder="Mobile number"
                     value={address.phone}
                     onChange={(e) => setAddress({ ...address, phone: e.target.value })}
@@ -266,6 +286,7 @@ export default function CheckoutPage() {
                   className="rounded-lg border border-beige px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-gold"
                 />
                 <input
+                  inputMode={address.country === "India" ? "numeric" : "text"}
                   placeholder="Pincode"
                   value={address.pincode}
                   onChange={(e) => setAddress({ ...address, pincode: e.target.value })}
@@ -281,12 +302,15 @@ export default function CheckoutPage() {
               </div>
 
               <button
-                disabled={!addressValid}
-                onClick={async () => { await saveOrder(); setStep(2); }}
+                disabled={!addressValid || placing}
+                onClick={continueToPayment}
                 className="mt-5 rounded-full bg-brand px-6 py-3 text-sm font-medium text-gold-light hover:bg-brand-secondary disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
-                Continue to payment →
+                {placing ? "Saving your order…" : "Continue to payment →"}
               </button>
+              {address.phone && !phoneValid && <p className="mt-3 text-sm text-red-700">Enter a valid mobile number.</p>}
+              {address.pincode && !pincodeValid && <p className="mt-3 text-sm text-red-700">Enter a valid 6-digit pincode.</p>}
+              {payError && <p role="alert" className="mt-3 text-sm text-red-700">{payError}</p>}
             </div>
           )}
 
@@ -317,7 +341,7 @@ export default function CheckoutPage() {
               )}
 
               <button
-                onClick={() => setStep(1)}
+                onClick={() => { setStep(1); setAmountDue(null); }}
                 className="mt-5 rounded-full border border-beige px-6 py-3 text-sm text-ink/70 hover:border-gold transition-colors"
               >
                 ← Back
@@ -328,19 +352,20 @@ export default function CheckoutPage() {
 
         {/* Order summary */}
         <div className="rounded-xl border border-beige p-5 h-fit">
-          <p className="text-sm font-medium text-brand mb-3">{cartItems.length} item{cartItems.length > 1 ? "s" : ""}</p>
+          <p className="text-sm font-medium text-brand mb-3">{lines.length} item{lines.length > 1 ? "s" : ""}</p>
           <div className="space-y-3 mb-4">
-            {cartItems.map((item) => (
-              <div key={item.product.slug} className="flex items-center gap-3">
+            {lines.map((item) => (
+              <div key={item.key} className="flex items-center gap-3">
                 <div className="relative h-12 w-12 shrink-0 rounded-lg overflow-hidden bg-beige border border-beige">
-                  <Image src={item.product.image} alt={item.product.name} fill sizes="48px" className="object-cover" />
+                  <Image src={item.image} alt={item.name} fill sizes="48px" className="object-cover" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs text-ink line-clamp-1">{item.product.name}</p>
+                  <p className="text-xs text-ink line-clamp-1">{item.name}</p>
+                  {item.variant && <p className="text-xs text-ink/50">{item.variant}</p>}
                   <p className="text-xs text-ink/50">Qty: {item.quantity}</p>
                 </div>
                 <p className="text-sm font-medium text-brand shrink-0">
-                  {formatRupee(priceToNumber(item.product.price) * item.quantity)}
+                  {formatRupee(item.lineTotal)}
                 </p>
               </div>
             ))}
@@ -349,11 +374,17 @@ export default function CheckoutPage() {
           <dl className="space-y-2 text-sm border-t border-beige pt-3">
             <div className="flex justify-between">
               <dt className="text-ink/60">Subtotal</dt>
-              <dd className="text-ink/80">{formatRupee(subtotal)}</dd>
+              <dd className="text-ink/80">{formatRupee(quote?.subtotal ?? 0)}</dd>
             </div>
-            <div className="flex justify-between text-gold">
-              <dt>Discount</dt>
-              <dd>− {formatRupee(discount)}</dd>
+            {quote?.coupon && (
+              <div className="flex justify-between text-gold">
+                <dt>Discount ({quote.coupon.code})</dt>
+                <dd>− {formatRupee(quote.discount)}</dd>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <dt className="text-ink/60">Shipping</dt>
+              <dd className="text-ink/80">{quote?.shipping ? formatRupee(quote.shipping) : "Free"}</dd>
             </div>
             <div className="flex justify-between font-semibold text-brand border-t border-beige pt-2 mt-2">
               <dt>Total</dt>

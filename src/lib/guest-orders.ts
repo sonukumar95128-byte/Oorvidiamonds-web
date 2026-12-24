@@ -9,6 +9,11 @@ export type GuestOrder = {
   address: string;
   items: { name: string; quantity: number; price: number }[];
   total: number;
+  subtotal?: number;
+  discount?: number;
+  shipping?: number;
+  couponCode?: string;
+  razorpayOrderId?: string;
   utrNumber?: string; // payment reference — UPI UTR or Razorpay payment ID
 };
 
@@ -25,10 +30,10 @@ export async function saveGuestOrders(prisma: ReturnType<typeof getPrisma>, orde
   });
 }
 
-export async function markGuestOrderPaid(orderId: string, reference: string) {
+export async function markGuestOrderPaid(razorpayOrderId: string, reference: string) {
   const prisma = getPrisma();
   const orders = await getGuestOrders(prisma);
-  const idx = orders.findIndex((o) => o.id === orderId);
+  const idx = orders.findIndex((o) => o.razorpayOrderId === razorpayOrderId);
   if (idx === -1) return false;
   orders[idx].status = "paid";
   orders[idx].utrNumber = reference;

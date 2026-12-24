@@ -66,10 +66,6 @@ export default function ComparePage() {
                         <p className="font-heading text-lg text-brand line-clamp-2 hover:text-gold transition-colors">{p.name}</p>
                       </Link>
                       <p className="text-base font-medium text-brand mt-1">{p.price}</p>
-                      <div className="text-gold text-xs mt-1">
-                        {"★".repeat(Math.round(p.rating))}{"☆".repeat(5 - Math.round(p.rating))}
-                        <span className="text-ink/40 ml-1">({p.reviewCount})</span>
-                      </div>
                       {cartItems.some((i) => i.slug === p.slug) ? (
                         <Link
                           href="/cart"

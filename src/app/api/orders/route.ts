@@ -3,6 +3,7 @@ import { getPrisma } from "@/lib/prisma";
 import { cookies } from "next/headers";
 import { verifyAdminToken } from "@/lib/adminSession";
 import { getGuestOrders, saveGuestOrders, type GuestOrder } from "@/lib/guest-orders";
+import { parseCartLines, quoteCart } from "@/lib/pricing-server";
 
 export type { GuestOrder };
 
@@ -15,6 +16,11 @@ async function isAdmin() {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
+    const couponCode = typeof body.couponCode === "string" ? body.couponCode : undefined;
+    const quote = await quoteCart(parseCartLines(body.items), couponCode);
+    if (quote.lines.length === 0) return NextResponse.json({ error: "Your bag is empty" }, { status: 400 });
+    if (quote.couponError) return NextResponse.json({ error: quote.couponError, couponError: true }, { status: 409 });
+
     const prisma = getPrisma();
     const orders = await getGuestOrders(prisma);
 
@@ -25,8 +31,16 @@ export async function POST(request: NextRequest) {
       customerName: body.customerName ?? "",
       phone: body.phone ?? "",
       address: body.address ?? "",
-      items: body.items ?? [],
-      total: body.total ?? 0,
+      items: quote.lines.map((l) => ({
+        name: l.variant ? `${l.name} (${l.variant})` : l.name,
+        quantity: l.quantity,
+        price: l.unitPrice,
+      })),
+      subtotal: quote.subtotal,
+      discount: quote.discount,
+      shipping: quote.shipping,
+      couponCode: quote.coupon?.code,
+      total: quote.total,
     };
 
     orders.unshift(newOrder); // newest first
@@ -34,7 +48,7 @@ export async function POST(request: NextRequest) {
     if (orders.length > 500) orders.splice(500);
 
     await saveGuestOrders(prisma, orders);
-    return NextResponse.json({ ok: true, orderId: newOrder.id });
+    return NextResponse.json({ ok: true, orderId: newOrder.id, total: newOrder.total });
   } catch (err) {
     console.error("Order save error:", err);
     return NextResponse.json({ error: "Failed to save order" }, { status: 500 });
