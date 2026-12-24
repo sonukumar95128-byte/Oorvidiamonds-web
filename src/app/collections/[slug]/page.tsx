@@ -5,7 +5,11 @@ import type { AdminCollection } from "@/lib/admin-store";
 import { getCatalog } from "@/lib/catalog-server";
 import { getPrisma } from "@/lib/prisma";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600; // and whenever the admin saves a change
+
+export function generateStaticParams() {
+  return [];
+}
 
 type Props = { params: Promise<{ slug: string }> };
 

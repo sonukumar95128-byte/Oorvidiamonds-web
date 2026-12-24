@@ -5,6 +5,7 @@ import { useCart } from "@/lib/cart-store";
 import { useCompare, MAX_COMPARE } from "@/lib/compare-store";
 import { useAdmin } from "@/lib/admin-store";
 import { categoryToSlug, getSizeOptions } from "@/lib/dummy-images";
+import { sizedImage } from "@/lib/image-url";
 
 export default function ComparePage() {
   const { slugs, removeFromCompare, clearCompare } = useCompare();
@@ -63,7 +64,7 @@ export default function ComparePage() {
                       </button>
                       <Link href={`/jewellery/${categoryToSlug(p.category)}/${p.slug}`} className="block">
                         <div className="relative aspect-square overflow-hidden bg-beige mb-3">
-                          <img src={p.image} alt={p.name} className="h-full w-full object-cover" />
+                          <img src={sizedImage(p.image, 640)} alt={p.name} className="h-full w-full object-cover" />
                         </div>
                         <p className="font-heading text-lg text-brand line-clamp-2 hover:text-gold transition-colors">{p.name}</p>
                       </Link>

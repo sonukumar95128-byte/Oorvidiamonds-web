@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
-import { refreshCatalogPages } from "@/lib/catalog-server";
+import { refreshPages } from "@/lib/catalog-server";
 import { markGuestOrderPaid } from "@/lib/guest-orders";
 
 export async function POST(request: NextRequest) {
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
 
     // The signature only covers the Razorpay order id, so that is what identifies which order was paid.
     const recorded = await markGuestOrderPaid(razorpay_order_id, razorpay_payment_id);
-    if (recorded) refreshCatalogPages();
+    if (recorded) refreshPages();
     else console.error("Payment received for an unknown order:", razorpay_order_id, razorpay_payment_id);
 
     return NextResponse.json({ ok: true, paymentId: razorpay_payment_id });

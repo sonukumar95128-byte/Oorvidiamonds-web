@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { SiteSettings } from "@/lib/admin-store";
-import { refreshCatalogPages } from "@/lib/catalog-server";
+import { refreshPages } from "@/lib/catalog-server";
 import { stockIssueFor, updateOrder, withStatus } from "@/lib/guest-orders";
 import { codAvailable } from "@/lib/pricing";
 import { getPrisma } from "@/lib/prisma";
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
       return { ...(await withStatus(current, "confirmed", db)), paymentMethod: "cod" };
     });
     if (!order) return NextResponse.json({ error: problem }, { status: 409 });
-    refreshCatalogPages();
+    refreshPages();
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("COD order error:", err);

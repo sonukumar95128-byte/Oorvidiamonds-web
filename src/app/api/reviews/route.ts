@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminToken } from "@/lib/adminSession";
-import { getCatalog } from "@/lib/catalog-server";
+import { getCatalog, refreshPages } from "@/lib/catalog-server";
 import { addReview, deleteReview, listReviews, setReviewStatus } from "@/lib/reviews";
 
 async function isAdmin() {
@@ -61,6 +61,7 @@ export async function PATCH(request: NextRequest) {
     const { id, status } = await request.json();
     if (!["pending", "approved", "rejected"].includes(status)) return NextResponse.json({ error: "Invalid status" }, { status: 400 });
     if (!(await setReviewStatus(String(id), status))) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    refreshPages();
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "DB error" }, { status: 500 });
@@ -72,6 +73,7 @@ export async function DELETE(request: NextRequest) {
   try {
     const { id } = await request.json();
     await deleteReview(String(id));
+    refreshPages();
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "DB error" }, { status: 500 });

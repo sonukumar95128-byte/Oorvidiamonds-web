@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { sizedImage } from "@/lib/image-url";
 
 export function ProductGallery({ images, alt }: { images: string[]; alt: string }) {
   const [active, setActive] = useState(0);
@@ -28,7 +29,7 @@ export function ProductGallery({ images, alt }: { images: string[]; alt: string 
           aria-label="Zoom image"
           className="absolute inset-0 cursor-zoom-in"
         >
-          <img src={images[active]} alt={alt} className="h-full w-full object-cover" />
+          <img src={sizedImage(images[active], 1200)} alt={alt} fetchPriority="high" className="h-full w-full object-cover" />
         </button>
 
         <button
@@ -69,7 +70,7 @@ export function ProductGallery({ images, alt }: { images: string[]; alt: string 
               (i === active ? "border-gold" : "border-beige")
             }
           >
-            <img src={img} alt={`${alt} thumbnail ${i + 1}`} className="h-full w-full object-cover" />
+            <img src={sizedImage(img, 256)} alt={`${alt} thumbnail ${i + 1}`} className="h-full w-full object-cover" />
           </button>
         ))}
       </div>
@@ -102,7 +103,7 @@ export function ProductGallery({ images, alt }: { images: string[]; alt: string 
             className="relative w-full max-w-3xl aspect-square"
             onClick={(e) => e.stopPropagation()}
           >
-            <img src={images[active]} alt={alt} className="h-full w-full object-contain" />
+            <img src={sizedImage(images[active], 1920)} alt={alt} className="h-full w-full object-contain" />
           </div>
 
           <button

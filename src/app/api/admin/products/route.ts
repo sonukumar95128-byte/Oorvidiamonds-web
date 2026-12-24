@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminToken } from "@/lib/adminSession";
 import { applyProductPatch, type ProductPatch } from "@/lib/catalog";
-import { lockStore, refreshCatalogPages, updateCatalog } from "@/lib/catalog-server";
+import { lockStore, refreshPages, updateCatalog } from "@/lib/catalog-server";
 import { getPrisma } from "@/lib/prisma";
 
 // POST /api/admin/products  body: ProductPatch — only what changed is sent, so two admins
@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
       await lockStore(db);
       await updateCatalog(db, (products) => applyProductPatch(products, patch));
     });
-    refreshCatalogPages();
+    refreshPages();
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("Product save error:", err);

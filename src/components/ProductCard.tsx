@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useAdmin } from "@/lib/admin-store";
 import { getSizeOptions } from "@/lib/dummy-images";
+import { sizedImage } from "@/lib/image-url";
 import { useCart } from "@/lib/cart-store";
 import { useWishlist } from "@/lib/wishlist-store";
 import { MAX_COMPARE, useCompare } from "@/lib/compare-store";
@@ -29,51 +30,34 @@ export function ProductCard({ slug, image, hoverImage, name, spec, price, badge,
   const { isCompared, toggleCompare, atLimit } = useCompare();
   const compared = isCompared(slug);
 
+  const photos = (
+    <>
+      <img
+        src={sizedImage(image, 640)}
+        alt={name ?? "Jewellery product"}
+        loading="lazy"
+        className={
+          "absolute inset-0 h-full w-full object-cover transition-opacity duration-500 " +
+          (hoverImage ? "group-hover:opacity-0" : "group-hover:scale-105 transition-transform")
+        }
+      />
+      {/* Not displayed, so not downloaded, on touch screens */}
+      {hoverImage && (
+        <img
+          src={sizedImage(hoverImage, 640)}
+          alt=""
+          loading="lazy"
+          className="absolute inset-0 hidden h-full w-full object-cover opacity-0 transition-opacity duration-500 group-hover:opacity-100 [@media(hover:hover)]:block"
+        />
+      )}
+    </>
+  );
+
   return (
     <div className="group bg-white border border-beige transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_18px_40px_rgba(64,8,13,0.14)] animate-fadeUp">
       {/* Image */}
       <div className="relative aspect-square overflow-hidden bg-beige">
-        {href ? (
-          <Link href={href} className="block h-full">
-            <img
-              src={image}
-              alt={name ?? "Jewellery product"}
-              loading="lazy"
-              className={
-                "absolute inset-0 h-full w-full object-cover transition-opacity duration-500 " +
-                (hoverImage ? "group-hover:opacity-0" : "group-hover:scale-105 transition-transform")
-              }
-            />
-            {hoverImage && (
-              <img
-                src={hoverImage}
-                alt={name ?? "Jewellery product"}
-                loading="lazy"
-                className="absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-500 group-hover:opacity-100"
-              />
-            )}
-          </Link>
-        ) : (
-          <>
-            <img
-              src={image}
-              alt={name ?? "Jewellery product"}
-              loading="lazy"
-              className={
-                "absolute inset-0 h-full w-full object-cover transition-opacity duration-500 " +
-                (hoverImage ? "group-hover:opacity-0" : "group-hover:scale-105 transition-transform")
-              }
-            />
-            {hoverImage && (
-              <img
-                src={hoverImage}
-                alt={name ?? "Jewellery product"}
-                loading="lazy"
-                className="absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-500 group-hover:opacity-100"
-              />
-            )}
-          </>
-        )}
+        {href ? <Link href={href} className="block h-full">{photos}</Link> : photos}
         {badge && (
           <span
             className={

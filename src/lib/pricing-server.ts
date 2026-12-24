@@ -4,19 +4,14 @@ import { fetchLiveGoldRate22 } from "@/lib/gold-rate";
 import { computeQuote, type CartLineInput, type PricingConfig, type Quote } from "@/lib/pricing";
 import type { AdminCoupon, SiteSettings } from "@/lib/admin-store";
 
-// Reads what the admin panel saved. Without a DB, purity pricing falls back to
-// the listed price and no coupon is accepted.
+// Reads what the admin panel saved.
 export async function getPricingConfig(): Promise<PricingConfig> {
   let settings: Partial<SiteSettings> = {};
   let coupons: AdminCoupon[] = [];
-  try {
-    const rows = await getPrisma().siteConfig.findMany({ where: { key: { in: ["settings", "coupons"] } } });
-    for (const row of rows) {
-      if (row.key === "settings" && row.value) settings = row.value as Partial<SiteSettings>;
-      if (row.key === "coupons" && Array.isArray(row.value)) coupons = row.value as unknown as AdminCoupon[];
-    }
-  } catch (err) {
-    console.error("Pricing config error:", err);
+  const rows = await getPrisma().siteConfig.findMany({ where: { key: { in: ["settings", "coupons"] } } });
+  for (const row of rows) {
+    if (row.key === "settings" && row.value) settings = row.value as Partial<SiteSettings>;
+    if (row.key === "coupons" && Array.isArray(row.value)) coupons = row.value as unknown as AdminCoupon[];
   }
 
   const savedRate = Number(settings.goldRatePerGram) || 0;

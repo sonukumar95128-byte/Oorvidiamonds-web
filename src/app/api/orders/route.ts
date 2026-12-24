@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminToken } from "@/lib/adminSession";
-import { refreshCatalogPages } from "@/lib/catalog-server";
+import { refreshPages } from "@/lib/catalog-server";
 import { createOrder, listOrders, updateOrder, withStatus, type GuestOrder } from "@/lib/guest-orders";
 import { orderStatusLabels, type OrderStatus } from "@/lib/order-status";
 import { parseCartLines, quoteCart } from "@/lib/pricing-server";
@@ -62,7 +62,7 @@ export async function PATCH(request: NextRequest) {
     if (!Object.hasOwn(orderStatusLabels, status)) return NextResponse.json({ error: "Invalid status" }, { status: 400 });
     const order = await updateOrder(String(id), (current, db) => withStatus(current, status as OrderStatus, db));
     if (!order) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    refreshCatalogPages();
+    refreshPages();
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("Order update error:", err);

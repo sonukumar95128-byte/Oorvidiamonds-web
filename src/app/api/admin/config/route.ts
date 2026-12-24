@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPrisma } from "@/lib/prisma";
 import { cookies } from "next/headers";
 import { verifyAdminToken } from "@/lib/adminSession";
+import { refreshPages } from "@/lib/catalog-server";
 
 // Orders, reviews and product edits live in the same table but have their own routes.
 const SETTING_KEYS = [
@@ -49,6 +50,7 @@ export async function POST(request: NextRequest) {
       update: { value },
       create: { key, value },
     });
+    refreshPages();
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "DB error" }, { status: 500 });

@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CategoryListing } from "@/components/CategoryListing";
-import {
-  categories,
-  categoryToSlug,
-  slugToCategory,
-} from "@/lib/dummy-images";
-
+import { categories, categoryToSlug, slugToCategory } from "@/lib/dummy-images";
 import { getCatalog } from "@/lib/catalog-server";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600; // and whenever the admin saves a change
+
+export function generateStaticParams() {
+  return categories.map((c) => ({ category: categoryToSlug(c) }));
+}
 
 export async function generateMetadata({
   params,

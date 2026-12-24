@@ -1,4 +1,4 @@
-export const dynamic = "force-dynamic";
+export const revalidate = 3600; // and whenever the admin saves a change
 
 import Image from "next/image";
 import Link from "next/link";
@@ -69,19 +69,14 @@ const instaPosts = productImages.slice(0, 5).map((image, i) => ({
 }));
 
 async function getSiteConfig() {
-  try {
-    const prisma = getPrisma();
-    const rows = await prisma.siteConfig.findMany({
-      where: {
-        key: { in: ["banners", "homepage", "testimonials", "collections", "newArrivals", "bestSellers", "categoryImages", "reels", "trustBadges"] },
-      },
-    });
-    const db: Record<string, unknown> = {};
-    for (const row of rows) db[row.key] = row.value;
-    return db;
-  } catch {
-    return {};
-  }
+  const rows = await getPrisma().siteConfig.findMany({
+    where: {
+      key: { in: ["banners", "homepage", "testimonials", "collections", "newArrivals", "bestSellers", "categoryImages", "reels", "trustBadges"] },
+    },
+  });
+  const db: Record<string, unknown> = {};
+  for (const row of rows) db[row.key] = row.value;
+  return db;
 }
 
 export default async function Home() {

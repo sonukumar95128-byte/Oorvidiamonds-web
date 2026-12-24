@@ -12,15 +12,10 @@ export async function listReviews(): Promise<ProductReview[]> {
 }
 
 export async function getApprovedReviews(productSlug: string): Promise<ProductReview[]> {
-  try {
-    const rows = await getPrisma().siteConfig.findMany({
-      where: { key: { startsWith: PREFIX }, value: { path: ["productSlug"], equals: productSlug } },
-    });
-    return newestFirst(rows).filter((r) => r.status === "approved");
-  } catch (err) {
-    console.error("Reviews error:", err);
-    return [];
-  }
+  const rows = await getPrisma().siteConfig.findMany({
+    where: { key: { startsWith: PREFIX }, value: { path: ["productSlug"], equals: productSlug } },
+  });
+  return newestFirst(rows).filter((r) => r.status === "approved");
 }
 
 export async function addReview(review: Pick<ProductReview, "productSlug" | "name" | "rating" | "text">) {

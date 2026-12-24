@@ -23,9 +23,12 @@ import { siteUrl } from "@/lib/site-url";
 import { getCatalog } from "@/lib/catalog-server";
 import { getApprovedReviews } from "@/lib/reviews";
 
-// Render dynamically on demand — avoids pre-building all 196 product pages during
-// deployment, which uses too much memory on Hostinger's server.
-export const dynamic = "force-dynamic";
+export const revalidate = 3600; // and whenever the admin saves a change
+
+// Built on the first visit and then kept, instead of all of them during deployment.
+export function generateStaticParams() {
+  return [];
+}
 
 export async function generateMetadata({
   params,

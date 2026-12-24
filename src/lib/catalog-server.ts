@@ -19,21 +19,20 @@ const readCachedProductEdits = unstable_cache(() => readProductEdits(), [PRODUCT
   revalidate: 3600,
 });
 
-/** Call after product edits or stock were saved, so pages show them straight away. */
-export function refreshCatalogPages() {
+/**
+ * Rebuilds the saved pages on their next visit. Call after changing anything they show.
+ * The root layout reads the product edits, so this tag covers every page.
+ */
+export function refreshPages() {
   revalidateTag(PRODUCT_EDITS_TAG, { expire: 0 });
 }
 
+/** Throws if the DB is unreachable: visitors then keep the last good page, not outdated prices. */
 export async function getProductEdits(): Promise<ProductEdits | null> {
-  try {
-    return await readCachedProductEdits();
-  } catch (err) {
-    console.error("Product edits error:", err);
-    return null;
-  }
+  return readCachedProductEdits();
 }
 
-/** For showing products. Falls back to the catalog in code if the DB is unreachable. */
+/** For showing products. */
 export async function getCatalog(): Promise<DummyProduct[]> {
   return applyProductEdits(await getProductEdits());
 }
