@@ -3,6 +3,12 @@ import { getPrisma } from "@/lib/prisma";
 import { cookies } from "next/headers";
 import { verifyAdminToken } from "@/lib/adminSession";
 
+// Orders, reviews and product edits live in the same table but have their own routes.
+const SETTING_KEYS = [
+  "banners", "homepage", "testimonials", "collections", "coupons", "settings",
+  "newArrivals", "bestSellers", "categoryImages", "reels", "trustBadges",
+];
+
 async function isAdmin() {
   const jar = await cookies();
   return verifyAdminToken(jar.get("admin_auth")?.value);
@@ -19,7 +25,7 @@ export async function GET(request: NextRequest) {
       const row = await prisma.siteConfig.findUnique({ where: { key } });
       return NextResponse.json(row ? row.value : null);
     }
-    const rows = await prisma.siteConfig.findMany();
+    const rows = await prisma.siteConfig.findMany({ where: { key: { in: [...SETTING_KEYS, "productEdits"] } } });
     const result: Record<string, unknown> = {};
     for (const row of rows) result[row.key] = row.value;
 
@@ -36,7 +42,7 @@ export async function POST(request: NextRequest) {
   if (!(await isAdmin())) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   try {
     const { key, value } = await request.json();
-    if (!key) return NextResponse.json({ error: "key required" }, { status: 400 });
+    if (!SETTING_KEYS.includes(key)) return NextResponse.json({ error: "Unknown key" }, { status: 400 });
     const prisma = getPrisma();
     await prisma.siteConfig.upsert({
       where: { key },

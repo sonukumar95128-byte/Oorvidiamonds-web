@@ -14,7 +14,7 @@ import {
   type Category,
   type DummyProduct,
 } from "@/lib/dummy-images";
-import { dummyOrders, type DummyOrder, type OrderStatus } from "@/lib/dummy-orders";
+import { applyProductEdits, diffProducts, productPatch, type ProductEdits } from "@/lib/catalog";
 
 export type AdminProduct = DummyProduct;
 
@@ -106,37 +106,17 @@ export type TrustBadge = {
   enabled: boolean;
 };
 
-export type FilterOptions = {
-  metalTypes: string[];
-  karats: string[];
-  diamondTypes: string[];
-  diamondColours: string[];
-  diamondClarities: string[];
-  occasions: string[];
-};
-
 export type SiteSettings = {
   goldRatePerGram: number; // 22kt, ₹/g
   goldRateMode: "auto" | "manual";
   announcementText: string;
   freeShippingThresholdInPaise: number;
-  paymentMethods: {
-    upi: boolean;
-    card: boolean;
-    netbanking: boolean;
-    cod: boolean;
-  };
+  codEnabled: boolean; // cash on delivery offered at checkout
+  codMaxOrder: number; // largest order, in ₹, that can be cash on delivery
   gstPercent: number;
   showGoldRateInBar: boolean;
-  upiId: string;
-  filterOptions: FilterOptions;
 };
 
-// v3: bumped after setting all stock to 50 (was 1 each from the CSV).
-// Changing this key invalidates any stale browser cache from before that change.
-const PRODUCTS_KEY = "lakshiraah-admin-products-v4";
-// v2: bumped after removing the 5 sample/dummy orders.
-const ORDERS_KEY = "lakshiraah-admin-orders-v2";
 // v2: bumped after adding manageHref links to sections.
 const HOMEPAGE_KEY = "lakshiraah-admin-homepage-v3";
 // v2: bumped after adding promo slider strips + enabled field.
@@ -146,7 +126,6 @@ const TESTIMONIALS_KEY = "lakshiraah-admin-testimonials";
 const COLLECTIONS_KEY = "lakshiraah-admin-collections-v2";
 const COUPONS_KEY = "lakshiraah-admin-coupons";
 const SETTINGS_KEY = "lakshiraah-admin-settings";
-const PRODUCT_REVIEWS_KEY = "lakshiraah-product-reviews";
 const NEW_ARRIVALS_KEY = "lakshiraah-admin-new-arrivals";
 const BEST_SELLERS_KEY = "lakshiraah-admin-best-sellers";
 const CATEGORY_IMAGES_KEY = "lakshiraah-admin-category-images";
@@ -160,8 +139,6 @@ const seedTrustBadges: TrustBadge[] = [
   { id: "badge-4", icon: "♾", label: "Lifetime exchange", sub: "Buyback support", enabled: true },
   { id: "badge-5", icon: "🤝", label: "Preferred Partner", sub: "Angelina Jewelz", enabled: true },
 ];
-
-const seedProducts: AdminProduct[] = dummyProducts;
 
 const seedHomepageSections: HomepageSection[] = [
   { id: "hero", label: "Hero slider", meta: "3 active slides", manageLabel: "Manage slides →", manageHref: "/admin/banners", enabled: true },
@@ -261,31 +238,21 @@ const seedSettings: SiteSettings = {
   goldRateMode: "auto",
   announcementText: "Complimentary shipping across India · Certified diamonds · Lifetime exchange",
   freeShippingThresholdInPaise: 99900,
-  paymentMethods: { upi: true, card: true, netbanking: true, cod: true },
+  codEnabled: false,
+  codMaxOrder: 20000,
   gstPercent: 3,
   showGoldRateInBar: true,
-  upiId: "",
-  filterOptions: {
-    metalTypes: ["Yellow gold", "Rose gold", "White gold", "Platinum", "Silver"],
-    karats: ["14k", "18k", "22k"],
-    diamondTypes: ["Natural", "Lab-grown", "Solitaire", "No diamond"],
-    diamondColours: ["D-F", "G-H", "I-J"],
-    diamondClarities: ["VVS", "VS", "SI"],
-    occasions: ["Bridal", "Everyday Light", "Gifting"],
-  },
 };
 
 type AdminContextValue = {
   saveStatus: "idle" | "saving" | "saved" | "error";
+  adminReady: boolean; // live values loaded, safe to edit
 
   products: AdminProduct[];
   addProduct: (product: Omit<AdminProduct, "slug">) => void;
   updateProduct: (slug: string, updates: Partial<AdminProduct>) => void;
   deleteProduct: (slug: string) => void;
   getProduct: (slug: string) => AdminProduct | undefined;
-
-  orders: DummyOrder[];
-  updateOrderStatus: (id: string, status: OrderStatus) => void;
 
   homepageSections: HomepageSection[];
   toggleHomepageSection: (id: string) => void;
@@ -321,12 +288,6 @@ type AdminContextValue = {
   settings: SiteSettings;
   updateSettings: (updates: Partial<SiteSettings>) => void;
 
-  productReviews: ProductReview[];
-  addProductReview: (review: Omit<ProductReview, "id" | "status" | "createdAt">) => void;
-  setProductReviewStatus: (id: string, status: TestimonialStatus) => void;
-  deleteProductReview: (id: string) => void;
-  getApprovedReviews: (productSlug: string) => ProductReview[];
-
   newArrivalsSlugs: string[];
   setNewArrivalsSlugs: (slugs: string[]) => void;
   bestSellersSlugs: string[];
@@ -348,7 +309,13 @@ type AdminContextValue = {
 
 const AdminContext = createContext<AdminContextValue | null>(null);
 
-export function AdminProvider({ children }: { children: ReactNode }) {
+export function AdminProvider({
+  children,
+  initialProductEdits,
+}: {
+  children: ReactNode;
+  initialProductEdits?: ProductEdits | null;
+}) {
   // This provider wraps the whole app (public pages included) since public
   // pages read shop data through it — but only admin pages ever mutate that
   // data, so DB reads/writes against the admin-only API are skipped outside
@@ -362,11 +329,12 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   // been loaded, and only values that differ from it are written.
   const savedJson = useRef<Record<string, string>>({});
   const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // The catalog as the DB last had it, so a save sends only what changed since.
+  const savedProducts = useRef<AdminProduct[] | null>(null);
   const saveChains = useRef<Record<string, Promise<void>>>({});
   const [adminReady, setAdminReady] = useState(false);
 
-  const [products, setProducts] = useState<AdminProduct[]>(seedProducts);
-  const [orders, setOrders] = useState<DummyOrder[]>(dummyOrders);
+  const [products, setProducts] = useState<AdminProduct[]>(() => applyProductEdits(initialProductEdits));
   const [homepageSections, setHomepageSections] = useState<HomepageSection[]>(seedHomepageSections);
   const [heroSlidesAdmin, setHeroSlidesAdmin] = useState<HeroSlideAdmin[]>(seedHeroSlides);
   const [promoStrips, setPromoStrips] = useState<PromoStrip[]>(seedPromoStrips);
@@ -374,13 +342,21 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const [collections, setCollections] = useState<AdminCollection[]>(seedCollections);
   const [coupons, setCoupons] = useState<AdminCoupon[]>(seedCoupons);
   const [settings, setSettings] = useState<SiteSettings>(seedSettings);
-  const [productReviews, setProductReviews] = useState<ProductReview[]>([]);
   const [newArrivalsSlugs, setNewArrivalsSlugs] = useState<string[]>(seedNewArrivals);
   const [bestSellersSlugs, setBestSellersSlugs] = useState<string[]>(seedBestSellers);
   const [categoryImages, setCategoryImages] = useState<Record<string, string>>(defaultCategoryImages);
+  const [reels, setReels] = useState<AdminReel[]>([]);
+  const [trustBadges, setTrustBadges] = useState<TrustBadge[]>(() => {
+    if (typeof window === "undefined") return seedTrustBadges;
+    try {
+      const stored = localStorage.getItem(TRUST_BADGES_KEY);
+      return stored ? JSON.parse(stored) : seedTrustBadges;
+    } catch { return seedTrustBadges; }
+  });
   const [hydrated, setHydrated] = useState(false);
 
   const applyDbConfig = (db: Record<string, unknown>) => {
+    if (db.productEdits) setProducts(applyProductEdits(db.productEdits as ProductEdits));
     if (db.banners) {
       const b = db.banners as { heroSlidesAdmin?: typeof seedHeroSlides; promoStrips?: typeof seedPromoStrips };
       if (b.heroSlidesAdmin) setHeroSlidesAdmin(b.heroSlidesAdmin);
@@ -400,10 +376,6 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Phase 1: restore from localStorage immediately (fast, works offline)
     try {
-      const rawProducts = localStorage.getItem(PRODUCTS_KEY);
-      if (rawProducts) setProducts(JSON.parse(rawProducts));
-      const rawOrders = localStorage.getItem(ORDERS_KEY);
-      if (rawOrders) setOrders(JSON.parse(rawOrders));
       const rawHomepage = localStorage.getItem(HOMEPAGE_KEY);
       if (rawHomepage) setHomepageSections(JSON.parse(rawHomepage));
       const rawBanners = localStorage.getItem(BANNERS_KEY);
@@ -420,8 +392,6 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       if (rawCoupons) setCoupons(JSON.parse(rawCoupons));
       const rawSettings = localStorage.getItem(SETTINGS_KEY);
       if (rawSettings) setSettings(JSON.parse(rawSettings));
-      const rawProductReviews = localStorage.getItem(PRODUCT_REVIEWS_KEY);
-      if (rawProductReviews) setProductReviews(JSON.parse(rawProductReviews));
       const rawNewArrivals = localStorage.getItem(NEW_ARRIVALS_KEY);
       if (rawNewArrivals) setNewArrivalsSlugs(JSON.parse(rawNewArrivals));
       const rawBestSellers = localStorage.getItem(BEST_SELLERS_KEY);
@@ -455,7 +425,6 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         if (!db || stale) return;
         applyDbConfig(db);
         setCoupons((db.coupons as AdminCoupon[] | undefined) ?? seedCoupons);
-        setProductReviews((db.productReviews as ProductReview[] | undefined) ?? []);
         setAdminReady(true);
       })
       .catch(() => { if (!stale) setSaveStatus("error"); });
@@ -469,16 +438,6 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     window.addEventListener("beforeunload", warnIfSaving);
     return () => window.removeEventListener("beforeunload", warnIfSaving);
   }, []);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    localStorage.setItem(PRODUCTS_KEY, JSON.stringify(products));
-  }, [products, hydrated]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    localStorage.setItem(ORDERS_KEY, JSON.stringify(orders));
-  }, [orders, hydrated]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -512,11 +471,6 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!hydrated) return;
-    localStorage.setItem(PRODUCT_REVIEWS_KEY, JSON.stringify(productReviews));
-  }, [productReviews, hydrated]);
-
-  useEffect(() => {
-    if (!hydrated) return;
     localStorage.setItem(NEW_ARRIVALS_KEY, JSON.stringify(newArrivalsSlugs));
   }, [newArrivalsSlugs, hydrated]);
 
@@ -527,7 +481,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
   // Saves are debounced and sent one at a time per key, so quick typing can't
   // leave an older value in the DB. saveStatus drives the admin save indicator.
-  const syncDb = (key: string, value: unknown) => {
+  const syncDb = (key: string, value: unknown, send?: () => Promise<Response>) => {
     if (!isAdminRoute || !adminReady) return;
     const json = JSON.stringify(value);
     if (!(key in savedJson.current)) {
@@ -545,7 +499,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       delete saveTimers.current[key];
       savedJson.current[key] = json;
       saveChains.current[key] = (saveChains.current[key] ?? Promise.resolve())
-        .then(() => fetch("/api/admin/config", {
+        .then(() => send ? send() : fetch("/api/admin/config", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: `{"key":${JSON.stringify(key)},"value":${json}}`,
@@ -570,11 +524,23 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   useEffect(() => { syncDb("homepage", homepageSections); }, [homepageSections, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { syncDb("testimonials", testimonials); }, [testimonials, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { syncDb("collections", collections); }, [collections, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!adminReady) return;
+    savedProducts.current ??= products;
+    syncDb("products", diffProducts(products), async () => {
+      const res = await fetch("/api/admin/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(productPatch(savedProducts.current ?? products, products)),
+      });
+      if (res.ok) savedProducts.current = products;
+      return res;
+    });
+  }, [products, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { syncDb("coupons", coupons); }, [coupons, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { syncDb("settings", settings); }, [settings, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { syncDb("newArrivals", newArrivalsSlugs); }, [newArrivalsSlugs, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { syncDb("bestSellers", bestSellersSlugs); }, [bestSellersSlugs, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { syncDb("productReviews", productReviews); }, [productReviews, adminReady]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!hydrated) return;
     localStorage.setItem(CATEGORY_IMAGES_KEY, JSON.stringify(categoryImages));
@@ -585,32 +551,9 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     setSettings((prev) => ({ ...prev, ...updates }));
   };
 
-  const addProductReview = (review: Omit<ProductReview, "id" | "status" | "createdAt">) => {
-    setProductReviews((prev) => [
-      {
-        ...review,
-        id: `review-${Date.now()}`,
-        status: "pending",
-        createdAt: new Date().toISOString().slice(0, 10),
-      },
-      ...prev,
-    ]);
-  };
-
-  const setProductReviewStatus = (id: string, status: TestimonialStatus) => {
-    setProductReviews((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
-  };
-
-  const deleteProductReview = (id: string) => {
-    setProductReviews((prev) => prev.filter((r) => r.id !== id));
-  };
-
-  const getApprovedReviews = (productSlug: string) =>
-    productReviews.filter((r) => r.productSlug === productSlug && r.status === "approved");
-
   const addProduct = (product: Omit<AdminProduct, "slug">) => {
     setProducts((prev) => {
-      const base = slugify(product.name);
+      const base = slugify([product.name, product.sku].filter(Boolean).join(" "));
       let slug = base;
       let n = 2;
       while (prev.some((p) => p.slug === slug)) {
@@ -630,10 +573,6 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   };
 
   const getProduct = (slug: string) => products.find((p) => p.slug === slug);
-
-  const updateOrderStatus = (id: string, status: OrderStatus) => {
-    setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o)));
-  };
 
   const toggleHomepageSection = (id: string) => {
     setHomepageSections((prev) => prev.map((s) => (s.id === id ? { ...s, enabled: !s.enabled } : s)));
@@ -727,7 +666,6 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     setCategoryImages((prev) => ({ ...prev, [category]: url }));
   };
 
-  const [reels, setReels] = useState<AdminReel[]>([]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -757,13 +695,6 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     setReels((prev) => prev.filter((r) => r.id !== id));
   };
 
-  const [trustBadges, setTrustBadges] = useState<TrustBadge[]>(() => {
-    if (typeof window === "undefined") return seedTrustBadges;
-    try {
-      const stored = localStorage.getItem(TRUST_BADGES_KEY);
-      return stored ? JSON.parse(stored) : seedTrustBadges;
-    } catch { return seedTrustBadges; }
-  });
 
   useEffect(() => {
     if (!hydrated) return;
@@ -782,13 +713,12 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     <AdminContext.Provider
       value={{
         saveStatus,
+        adminReady,
         products,
         addProduct,
         updateProduct,
         deleteProduct,
         getProduct,
-        orders,
-        updateOrderStatus,
         homepageSections,
         toggleHomepageSection,
         reorderHomepageSections,
@@ -816,11 +746,6 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         deleteCoupon,
         settings,
         updateSettings,
-        productReviews,
-        addProductReview,
-        setProductReviewStatus,
-        deleteProductReview,
-        getApprovedReviews,
         newArrivalsSlugs,
         setNewArrivalsSlugs,
         bestSellersSlugs,

@@ -103,10 +103,6 @@ export const dummyProducts: DummyProduct[] = realProducts.map((p) => ({
   attributes: p.attributes,
 }));
 
-export function getProductBySlug(slug: string): DummyProduct | undefined {
-  return dummyProducts.find((p) => p.slug === slug);
-}
-
 export function getOorviDiamondSlugs(limit = 8): string[] {
   return dummyProducts
     .filter((p) => p.attributes?.["Diamond Colour"] || /diamond/i.test(p.name))

@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { useAdmin } from "@/lib/admin-store";
+import { parseRupees } from "@/lib/catalog";
 import { priceToNumber } from "@/lib/dummy-images";
 
 function formatPrice(n: number): string {
@@ -9,7 +10,7 @@ function formatPrice(n: number): string {
 }
 
 export default function BulkPricingPage() {
-  const { products, updateProduct } = useAdmin();
+  const { products, updateProduct, getProduct } = useAdmin();
 
   const categories = useMemo(() => Array.from(new Set(products.map((p) => p.category))).sort(), [products]);
 
@@ -18,6 +19,7 @@ export default function BulkPricingPage() {
   const [adjustValue, setAdjustValue] = useState("");
   const [adjustDir, setAdjustDir] = useState<"increase" | "decrease">("increase");
   const [search, setSearch] = useState("");
+  const [changeOriginal, setChangeOriginal] = useState(true);
   const [saved, setSaved] = useState(false);
 
   const filtered = products.filter((p) => {
@@ -30,17 +32,19 @@ export default function BulkPricingPage() {
   const applyBulk = () => {
     const val = parseFloat(adjustValue);
     if (!val || val <= 0) return;
+    const change = `${adjustDir === "increase" ? "Increase" : "Decrease"} the price of ${filtered.length} products by ${adjustMode === "percent" ? `${val}%` : formatPrice(val)}`;
+    if (!window.confirm(`${change}? This changes the live website.`)) return;
 
+    const sign = adjustDir === "increase" ? 1 : -1;
+    const adjust = (price: string) => {
+      const current = priceToNumber(price);
+      return formatPrice(Math.max(1, adjustMode === "percent" ? current * (1 + (sign * val) / 100) : current + sign * val));
+    };
     filtered.forEach((p) => {
-      const current = priceToNumber(p.price);
-      let newPrice: number;
-      if (adjustMode === "percent") {
-        newPrice = adjustDir === "increase" ? current * (1 + val / 100) : current * (1 - val / 100);
-      } else {
-        newPrice = adjustDir === "increase" ? current + val : current - val;
-      }
-      newPrice = Math.max(1, newPrice);
-      updateProduct(p.slug, { price: formatPrice(newPrice) });
+      updateProduct(p.slug, {
+        price: adjust(p.price),
+        ...(changeOriginal && p.originalPrice && { originalPrice: adjust(p.originalPrice) }),
+      });
     });
 
     setSaved(true);
@@ -49,9 +53,9 @@ export default function BulkPricingPage() {
   };
 
   const handleIndividualPrice = (slug: string, raw: string) => {
-    const num = Number(raw.replace(/[^0-9]/g, ""));
-    if (!num) return;
-    updateProduct(slug, { price: formatPrice(num) });
+    const num = parseRupees(raw);
+    const price = num && formatPrice(num);
+    if (price && price !== getProduct(slug)?.price) updateProduct(slug, { price });
   };
 
   return (
@@ -120,6 +124,19 @@ export default function BulkPricingPage() {
           />
         </div>
 
+        <label className="mb-4 flex items-start gap-2 text-sm text-ink/70 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={changeOriginal}
+            onChange={(e) => setChangeOriginal(e.target.checked)}
+            className="mt-1 accent-gold"
+          />
+          <span>
+            Change the original (crossed-out) price too
+            <span className="block text-xs text-ink/40">Untick for a sale, so customers see a bigger discount.</span>
+          </span>
+        </label>
+
         <div className="flex items-center gap-3">
           <button
             onClick={applyBulk}
@@ -155,6 +172,8 @@ export default function BulkPricingPage() {
               </div>
               <input
                 type="text"
+                key={p.price}
+                aria-label={`Price of ${p.name} ${p.sku ?? ""}`}
                 defaultValue={p.price.replace("₹", "").replace(/,/g, "")}
                 onBlur={(e) => handleIndividualPrice(p.slug, e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}

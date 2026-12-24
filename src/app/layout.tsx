@@ -9,6 +9,7 @@ import { CompareProvider } from "@/lib/compare-store";
 import { UserProvider } from "@/lib/user-store";
 import { ToastProvider } from "@/lib/toast-store";
 import { siteUrl } from "@/lib/site-url";
+import { getProductEdits } from "@/lib/catalog-server";
 
 const cormorant = Cormorant_Garamond({
   variable: "--font-cormorant",
@@ -50,7 +51,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
@@ -61,7 +62,7 @@ export default function RootLayout({
       className={`${cormorant.variable} ${jost.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-ivory text-ink">
-        <AdminProvider>
+        <AdminProvider initialProductEdits={await getProductEdits()}>
           <UserProvider>
             <ToastProvider>
               <CartProvider>

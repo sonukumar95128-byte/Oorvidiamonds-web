@@ -1,5 +1,5 @@
 import { getPrisma } from "@/lib/prisma";
-import { getProductBySlug } from "@/lib/dummy-images";
+import { loadCatalog } from "@/lib/catalog-server";
 import { fetchLiveGoldRate22 } from "@/lib/gold-rate";
 import { computeQuote, type CartLineInput, type PricingConfig, type Quote } from "@/lib/pricing";
 import type { AdminCoupon, SiteSettings } from "@/lib/admin-store";
@@ -31,7 +31,8 @@ export async function getPricingConfig(): Promise<PricingConfig> {
 }
 
 export async function quoteCart(lines: CartLineInput[], couponCode?: string): Promise<Quote> {
-  return computeQuote(lines, getProductBySlug, await getPricingConfig(), couponCode);
+  const [catalog, config] = await Promise.all([loadCatalog(), getPricingConfig()]);
+  return computeQuote(lines, (slug) => catalog.find((p) => p.slug === slug), config, couponCode);
 }
 
 export function parseCartLines(input: unknown): CartLineInput[] {

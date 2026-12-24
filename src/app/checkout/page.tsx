@@ -5,9 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CheckoutStepper } from "@/components/CheckoutStepper";
 import { formatRupee } from "@/lib/dummy-images";
+import { useAdmin } from "@/lib/admin-store";
 import { useCart } from "@/lib/cart-store";
 import { getStoredCoupon, setStoredCoupon } from "@/lib/coupon-storage";
+import { codAvailable } from "@/lib/pricing";
 import { useQuote } from "@/lib/use-quote";
+import { useUser } from "@/lib/user-store";
 
 declare global {
   interface Window {
@@ -55,6 +58,8 @@ const emptyAddress: Address = {
 
 export default function CheckoutPage() {
   const { items: cart, hydrated, clearCart } = useCart();
+  const { settings } = useAdmin();
+  const { refreshOrders } = useUser();
   const [step, setStep] = useState(1);
   const [address, setAddress] = useState<Address>(emptyAddress);
   const [orderId, setOrderId] = useState<string | null>(null);
@@ -105,7 +110,7 @@ export default function CheckoutPage() {
           setStoredCoupon(null);
           setCouponCode(null);
         }
-        setPayError(data.couponError ? `${data.error}. We've removed it — please check your new total and continue.` : "Couldn't save your order. Please try again.");
+        setPayError(data.stockIssue ? `${data.error}. Please update your bag to continue.` : data.couponError ? `${data.error}. We've removed it — please check your new total and continue.` : "Couldn't save your order. Please try again.");
         return;
       }
       savedOrderRef.current = { request, id: data.orderId };
@@ -114,6 +119,31 @@ export default function CheckoutPage() {
       setStep(2);
     } catch {
       setPayError("Couldn't save your order. Check your connection and try again.");
+    } finally {
+      setPlacing(false);
+    }
+  };
+
+  const finishOrder = () => {
+    clearCart();
+    setStoredCoupon(null);
+    setPlaced(true);
+    refreshOrders();
+  };
+
+  const handleCashOnDelivery = async () => {
+    setPayError("");
+    setPlacing(true);
+    try {
+      const res = await fetch("/api/orders/cod", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId: savedOrderRef.current?.id }),
+      });
+      if (res.ok) finishOrder();
+      else setPayError(`${(await res.json()).error}.`);
+    } catch {
+      setPayError("Couldn't place your order. Check your connection and try again.");
     } finally {
       setPlacing(false);
     }
@@ -139,7 +169,9 @@ export default function CheckoutPage() {
       if (!orderRes.ok) {
         setPayError(orderData.error === "Razorpay not configured"
           ? "Online payment isn't set up yet — please contact us to complete your order."
-          : "Couldn't start payment. Please try again.");
+          : orderData.stockIssue
+            ? `${orderData.error}. Please update your bag to continue.`
+            : "Couldn't start payment. Please try again.");
         setPlacing(false);
         return;
       }
@@ -165,9 +197,7 @@ export default function CheckoutPage() {
             });
             const verifyData = await verifyRes.json();
             if (verifyRes.ok && verifyData.ok) {
-              clearCart();
-              setStoredCoupon(null);
-              setPlaced(true);
+              finishOrder();
             } else {
               setPayError("Payment could not be verified. If money was deducted, please contact us with your payment ID.");
             }
@@ -329,9 +359,19 @@ export default function CheckoutPage() {
                   disabled={placing}
                   className="w-full rounded-full bg-brand px-6 py-3.5 text-sm font-medium text-gold-light hover:bg-brand-secondary disabled:opacity-60 transition-colors"
                 >
-                  {placing ? "Opening payment…" : `Pay ${formatRupee(total)} securely`}
+                  {placing ? "Please wait…" : `Pay ${formatRupee(total)} securely`}
                 </button>
                 <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-ink/40">🔒 Powered by Razorpay</p>
+
+                {codAvailable(settings, total, address.country === "India") && (
+                  <button
+                    onClick={handleCashOnDelivery}
+                    disabled={placing}
+                    className="mt-5 w-full rounded-full border border-brand px-6 py-3.5 text-sm font-medium text-brand hover:bg-brand hover:text-gold-light disabled:opacity-60 transition-colors"
+                  >
+                    Cash on delivery
+                  </button>
+                )}
               </div>
 
               {payError && (

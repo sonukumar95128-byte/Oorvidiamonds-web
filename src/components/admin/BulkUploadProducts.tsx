@@ -1,11 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { categories, productImages, type Category } from "@/lib/dummy-images";
+import { isAllowedImageUrl, parseRupees } from "@/lib/catalog";
+import { categories, formatRupee, type Category } from "@/lib/dummy-images";
 import { downloadCsv, parseCsv } from "@/lib/csv";
 import { useAdmin } from "@/lib/admin-store";
 
-const TEMPLATE_HEADERS = ["sku", "name", "category", "price", "stock", "description", "image_urls"];
+const TEMPLATE_HEADERS = ["sku", "name", "category", "price", "stock", "description", "image_urls", "gold_karat", "gold_colour", "gold_weight"];
 
 const TEMPLATE_SAMPLE_ROW = [
   "ALR00390",
@@ -14,7 +15,10 @@ const TEMPLATE_SAMPLE_ROW = [
   "₹12,499",
   "12",
   "A timeless halo-set diamond ring crafted in 14k gold.",
-  "https://example.com/aria-1.jpg;https://example.com/aria-2.jpg",
+  "https://res.cloudinary.com/your-cloud/image/upload/aria-1.webp;https://res.cloudinary.com/your-cloud/image/upload/aria-2.webp",
+  "14KT",
+  "Yellow Gold",
+  "1.96g",
 ];
 
 type UploadResult = {
@@ -69,7 +73,9 @@ export function BulkUploadPanel({ open }: { open: boolean }) {
       return idx === -1 ? "" : (row[idx] ?? "").trim();
     };
 
-    const existingNames = new Set(products.map((p) => p.name.toLowerCase()));
+    // Many designs share a name, so the SKU decides what is a duplicate when there is one.
+    const idOf = (sku: string | undefined, name: string) => (sku ? `sku:${sku}` : `name:${name}`).toLowerCase();
+    const existing = new Set(products.map((p) => idOf(p.sku, p.name)));
 
     dataRows.forEach((row, i) => {
       const rowNum = i + 2; // account for header row + 1-indexing
@@ -88,8 +94,8 @@ export function BulkUploadPanel({ open }: { open: boolean }) {
         errors.push({ row: rowNum, message: "Missing product name." });
         return;
       }
-      if (existingNames.has(name.toLowerCase())) {
-        errors.push({ row: rowNum, message: `"${name}" already exists — skipped.` });
+      if (existing.has(idOf(sku, name))) {
+        errors.push({ row: rowNum, message: `"${sku || name}" already exists — skipped.` });
         return;
       }
       const category = categories.find((c) => c.toLowerCase() === categoryRaw.toLowerCase()) as
@@ -102,7 +108,8 @@ export function BulkUploadPanel({ open }: { open: boolean }) {
         });
         return;
       }
-      if (!price || !/[0-9]/.test(price)) {
+      const amount = parseRupees(price);
+      if (!amount) {
         errors.push({ row: rowNum, message: "Missing or invalid price." });
         return;
       }
@@ -112,20 +119,38 @@ export function BulkUploadPanel({ open }: { open: boolean }) {
         return;
       }
 
-      const gallery = imageUrls.length > 0 ? imageUrls : [productImages[i % productImages.length]];
+      if (imageUrls.length === 0) {
+        errors.push({ row: rowNum, message: "No photo — add at least one image URL." });
+        return;
+      }
+      if (!imageUrls.every(isAllowedImageUrl)) {
+        errors.push({ row: rowNum, message: "Photos must be https links from Cloudinary (res.cloudinary.com) or uploaded in this admin panel." });
+        return;
+      }
+
+      const gallery = imageUrls;
+      const weight = col(row, "gold_weight");
+      const attributes = Object.fromEntries(
+        Object.entries({
+          "Gold Karat": col(row, "gold_karat").toUpperCase().replace(/K$/, "KT"),
+          "Gold Colour": col(row, "gold_colour"),
+          "Gold Weight": /^[\d.]+$/.test(weight) ? `${weight}g` : weight,
+        }).filter(([, v]) => v)
+      );
       addProduct({
         sku: sku || undefined,
         name,
         category,
-        price: price.startsWith("₹") ? price : `₹${price}`,
+        price: formatRupee(amount),
         stock,
         description: description || `${name} — a beautiful addition to your jewellery collection.`,
         image: gallery[0],
         gallery,
-        rating: 4.5,
+        rating: 0,
         reviewCount: 0,
+        attributes,
       });
-      existingNames.add(name.toLowerCase());
+      existing.add(idOf(sku, name));
       addedCount++;
     });
 

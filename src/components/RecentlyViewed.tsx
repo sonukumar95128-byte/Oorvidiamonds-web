@@ -1,14 +1,16 @@
 "use client";
 
 import { ProductCard } from "@/components/ProductCard";
-import { categoryToSlug, dummyProducts } from "@/lib/dummy-images";
+import { useAdmin } from "@/lib/admin-store";
+import { categoryToSlug } from "@/lib/dummy-images";
 import { useRecentlyViewed } from "@/lib/recently-viewed-store";
 
 export function RecentlyViewed({ excludeSlug }: { excludeSlug?: string }) {
   const slugs = useRecentlyViewed(excludeSlug);
+  const { getProduct } = useAdmin();
 
   const items = slugs
-    .map((slug) => dummyProducts.find((p) => p.slug === slug))
+    .map((slug) => getProduct(slug))
     .filter((p): p is NonNullable<typeof p> => !!p)
     .slice(0, 4);
 

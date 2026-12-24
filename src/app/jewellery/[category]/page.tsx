@@ -4,9 +4,10 @@ import { CategoryListing } from "@/components/CategoryListing";
 import {
   categories,
   categoryToSlug,
-  dummyProducts,
   slugToCategory,
 } from "@/lib/dummy-images";
+
+import { getCatalog } from "@/lib/catalog-server";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export default async function CategoryPage({ params }: { params: Promise<{ categ
 
   if (!category) notFound();
 
-  const products = dummyProducts.filter((p) => p.category === category);
+  const products = (await getCatalog()).filter((p) => p.category === category);
 
   return (
     <CategoryListing

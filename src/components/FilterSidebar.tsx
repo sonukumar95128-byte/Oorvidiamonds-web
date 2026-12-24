@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { DualRangeSlider } from "@/components/DualRangeSlider";
-import { categories, categoryToSlug, dummyProducts } from "@/lib/dummy-images";
+import { useAdmin } from "@/lib/admin-store";
+import { categories, categoryToSlug } from "@/lib/dummy-images";
 
 type FilterSectionProps = {
   title: string;
@@ -88,6 +89,7 @@ export function FilterSidebar({
   mobileMode = false,
 }: FilterSidebarProps) {
   const router = useRouter();
+  const { products } = useAdmin();
 
   const toggleCategory = (slug: string) => {
     const next = activeCategories.includes(slug)
@@ -127,7 +129,7 @@ export function FilterSidebar({
           {categories.map((c) => {
             const slug = categoryToSlug(c);
             const active = activeCategories.includes(slug);
-            const count = dummyProducts.filter((p) => p.category === c).length;
+            const count = products.filter((p) => p.category === c).length;
             return (
               <button
                 key={c}

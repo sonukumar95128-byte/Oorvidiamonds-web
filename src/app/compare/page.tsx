@@ -3,14 +3,16 @@
 import Link from "next/link";
 import { useCart } from "@/lib/cart-store";
 import { useCompare, MAX_COMPARE } from "@/lib/compare-store";
-import { categoryToSlug, dummyProducts } from "@/lib/dummy-images";
+import { useAdmin } from "@/lib/admin-store";
+import { categoryToSlug, getSizeOptions } from "@/lib/dummy-images";
 
 export default function ComparePage() {
   const { slugs, removeFromCompare, clearCompare } = useCompare();
   const { items: cartItems, addItem } = useCart();
+  const { getProduct } = useAdmin();
 
   const products = slugs
-    .map((slug) => dummyProducts.find((p) => p.slug === slug))
+    .map((slug) => getProduct(slug))
     .filter((p): p is NonNullable<typeof p> => !!p);
 
   const attributeKeys = Array.from(
@@ -73,12 +75,20 @@ export default function ComparePage() {
                         >
                           Added ✓ View Cart
                         </Link>
+                      ) : p.stock > 0 && getSizeOptions(p.category).length > 0 ? (
+                        <Link
+                          href={`/jewellery/${categoryToSlug(p.category)}/${p.slug}`}
+                          className="mt-3 block w-full border border-brand text-center text-[11px] tracking-[2px] uppercase text-brand py-2.5 transition-colors hover:bg-brand hover:text-gold-light"
+                        >
+                          Select Size
+                        </Link>
                       ) : (
                         <button
                           onClick={() => addItem(p.slug)}
-                          className="mt-3 w-full border border-brand text-[11px] tracking-[2px] uppercase text-brand py-2.5 transition-colors hover:bg-brand hover:text-gold-light"
+                          disabled={p.stock <= 0}
+                          className="mt-3 w-full border border-brand text-[11px] tracking-[2px] uppercase text-brand py-2.5 transition-colors enabled:hover:bg-brand enabled:hover:text-gold-light disabled:opacity-40"
                         >
-                          Add to Cart
+                          {p.stock > 0 ? "Add to Cart" : "Out of Stock"}
                         </button>
                       )}
                     </div>
@@ -101,7 +111,7 @@ export default function ComparePage() {
               <tr>
                 <td className="px-4 py-2.5 border-b border-beige text-xs tracking-[1.5px] uppercase text-ink/50 bg-[#F4ECDC]">In Stock</td>
                 {products.map((p) => (
-                  <td key={p.slug} className="px-4 py-2.5 border-b border-beige text-sm text-ink/80 bg-[#F4ECDC]">{p.stock > 0 ? `Yes (${p.stock})` : "Out of stock"}</td>
+                  <td key={p.slug} className="px-4 py-2.5 border-b border-beige text-sm text-ink/80 bg-[#F4ECDC]">{p.stock > 0 ? "Yes" : "Out of stock"}</td>
                 ))}
               </tr>
               {attributeKeys.map((key, i) => (

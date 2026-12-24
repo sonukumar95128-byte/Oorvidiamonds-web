@@ -3,17 +3,19 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useCart } from "@/lib/cart-store";
-import { categoryToSlug, dummyProducts, formatRupee } from "@/lib/dummy-images";
+import { useAdmin } from "@/lib/admin-store";
+import { categoryToSlug, formatRupee } from "@/lib/dummy-images";
 import { lineKey, variantLabel } from "@/lib/pricing";
 import { useQuote } from "@/lib/use-quote";
 
 export function CartDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { items: cart, removeItem } = useCart();
+  const { getProduct } = useAdmin();
   const { quote } = useQuote(cart, null, open);
 
   const items = cart
     .map((line) => {
-      const product = dummyProducts.find((p) => p.slug === line.slug);
+      const product = getProduct(line.slug);
       return product ? { ...line, key: lineKey(line), product } : null;
     })
     .filter((i): i is NonNullable<typeof i> => !!i);

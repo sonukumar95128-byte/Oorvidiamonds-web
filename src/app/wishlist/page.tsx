@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { ProductCard } from "@/components/ProductCard";
 import { useWishlist } from "@/lib/wishlist-store";
-import { categoryToSlug, dummyProducts } from "@/lib/dummy-images";
+import { useAdmin } from "@/lib/admin-store";
+import { categoryToSlug } from "@/lib/dummy-images";
 
 export default function WishlistPage() {
   const { slugs } = useWishlist();
+  const { getProduct } = useAdmin();
 
   const items = slugs
-    .map((slug) => dummyProducts.find((p) => p.slug === slug))
+    .map((slug) => getProduct(slug))
     .filter((p): p is NonNullable<typeof p> => !!p);
 
   return (

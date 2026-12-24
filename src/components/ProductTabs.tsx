@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { useAdmin } from "@/lib/admin-store";
+import type { ProductReview } from "@/lib/admin-store";
 
 type ProductTabsProps = {
   productSlug: string;
   description: string;
   attributes?: Record<string, string>;
+  reviews: ProductReview[]; // approved ones only
 };
 
 const tabs = ["Description", "Specifications", "Reviews"] as const;
@@ -18,21 +19,36 @@ const fallbackSpecs: [string, string][] = [
   ["Care", "Avoid water & perfume contact"],
 ];
 
-export function ProductTabs({ productSlug, description, attributes }: ProductTabsProps) {
+export function ProductTabs({ productSlug, description, attributes, reviews }: ProductTabsProps) {
   const [active, setActive] = useState<(typeof tabs)[number]>("Description");
-  const { getApprovedReviews, addProductReview } = useAdmin();
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
   const [text, setText] = useState("");
   const [reviewRating, setReviewRating] = useState(5);
   const [submitted, setSubmitted] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
 
-  const approvedReviews = getApprovedReviews(productSlug);
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !text) return;
-    addProductReview({ productSlug, name, rating: reviewRating, text });
+    setError("");
+    setSending(true);
+    try {
+      const res = await fetch("/api/reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productSlug, name, rating: reviewRating, text }),
+      });
+      if (!res.ok) {
+        setError((await res.json()).error);
+        return;
+      }
+    } catch {
+      setError("Couldn't send your review. Check your connection and try again.");
+      return;
+    } finally {
+      setSending(false);
+    }
     setName("");
     setText("");
     setReviewRating(5);
@@ -100,6 +116,7 @@ export function ProductTabs({ productSlug, description, attributes }: ProductTab
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Your name"
+                  maxLength={60}
                   required
                   className="w-full rounded-lg border border-beige px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-gold"
                 />
@@ -122,21 +139,24 @@ export function ProductTabs({ productSlug, description, attributes }: ProductTab
                   onChange={(e) => setText(e.target.value)}
                   placeholder="Share your experience with this product..."
                   rows={3}
+                  maxLength={1000}
                   required
                   className="w-full rounded-lg border border-beige px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-gold"
                 />
+                {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
                 <button
                   type="submit"
-                  className="rounded-full bg-brand px-5 py-2 text-sm font-medium text-gold-light hover:bg-brand-secondary transition-colors"
+                  disabled={sending}
+                  className="rounded-full bg-brand px-5 py-2 text-sm font-medium text-gold-light hover:bg-brand-secondary disabled:opacity-60 transition-colors"
                 >
-                  Submit review
+                  {sending ? "Sending…" : "Submit review"}
                 </button>
               </form>
             )}
 
-            {approvedReviews.length > 0 ? (
+            {reviews.length > 0 ? (
               <div className="space-y-4">
-                {approvedReviews.map((r) => (
+                {reviews.map((r) => (
                   <div key={r.id} className="border-b border-beige pb-4 last:border-0">
                     <div className="flex items-center gap-2 mb-1">
                       <span className="text-gold text-xs">

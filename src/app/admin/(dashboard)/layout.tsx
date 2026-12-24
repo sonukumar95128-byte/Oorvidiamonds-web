@@ -2,6 +2,7 @@ import Image from "next/image";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AdminNav } from "@/components/admin/AdminNav";
+import { AdminReady } from "@/components/admin/AdminReady";
 import { SaveStatusIndicator } from "@/components/admin/SaveStatusIndicator";
 import { verifyAdminToken } from "@/lib/adminSession";
 
@@ -35,7 +36,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
       <main className="flex-1 p-6 sm:p-8 min-w-0">
         <SaveStatusIndicator />
-        {children}
+        <AdminReady>{children}</AdminReady>
       </main>
     </div>
   );

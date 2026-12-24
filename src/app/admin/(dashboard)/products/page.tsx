@@ -17,15 +17,14 @@ function skuFor(slug: string) {
 }
 
 export default function AdminProductsPage() {
-  const { products, deleteProduct, settings } = useAdmin();
-  const fo = settings.filterOptions;
+  const { products, deleteProduct } = useAdmin();
+  const valuesOf = (attribute: string) =>
+    [...new Set(products.map((p) => p.attributes?.[attribute]).filter((v): v is string => !!v))].sort();
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<Category | "all">("all");
   const [stockFilter, setStockFilter] = useState<StockFilter>("all");
   const [metalFilter, setMetalFilter] = useState("");
   const [karatFilter, setKaratFilter] = useState("");
-  const [diamondFilter, setDiamondFilter] = useState("");
-  const [occasionFilter, setOccasionFilter] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
@@ -43,10 +42,8 @@ export default function AdminProductsPage() {
       if (stockFilter === "in-stock" && p.stock <= 5) return false;
       if (stockFilter === "low-stock" && !(p.stock > 0 && p.stock <= 5)) return false;
       if (stockFilter === "out-of-stock" && p.stock !== 0) return false;
-      if (metalFilter && p.attributes?.metalType !== metalFilter) return false;
-      if (karatFilter && p.attributes?.karat !== karatFilter) return false;
-      if (diamondFilter && p.attributes?.diamondType !== diamondFilter) return false;
-      if (occasionFilter && p.attributes?.occasion !== occasionFilter) return false;
+      if (metalFilter && p.attributes?.["Gold Colour"] !== metalFilter) return false;
+      if (karatFilter && p.attributes?.["Gold Karat"] !== karatFilter) return false;
       return true;
     });
 
@@ -61,7 +58,7 @@ export default function AdminProductsPage() {
     }
 
     return result;
-  }, [products, search, categoryFilter, stockFilter, sortKey, sortDir]);
+  }, [products, search, categoryFilter, stockFilter, metalFilter, karatFilter, sortKey, sortDir]);
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -109,26 +106,14 @@ export default function AdminProductsPage() {
 
         <select value={metalFilter} onChange={(e) => setMetalFilter(e.target.value)}
           className="rounded-lg border border-beige px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-gold">
-          <option value="">All metals</option>
-          {(fo?.metalTypes ?? []).map((m) => <option key={m} value={m}>{m}</option>)}
+          <option value="">All gold colours</option>
+          {valuesOf("Gold Colour").map((m) => <option key={m} value={m}>{m}</option>)}
         </select>
 
         <select value={karatFilter} onChange={(e) => setKaratFilter(e.target.value)}
           className="rounded-lg border border-beige px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-gold">
           <option value="">All karats</option>
-          {(fo?.karats ?? []).map((k) => <option key={k} value={k}>{k}</option>)}
-        </select>
-
-        <select value={diamondFilter} onChange={(e) => setDiamondFilter(e.target.value)}
-          className="rounded-lg border border-beige px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-gold">
-          <option value="">All diamond types</option>
-          {(fo?.diamondTypes ?? []).map((d) => <option key={d} value={d}>{d}</option>)}
-        </select>
-
-        <select value={occasionFilter} onChange={(e) => setOccasionFilter(e.target.value)}
-          className="rounded-lg border border-beige px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-gold">
-          <option value="">All occasions</option>
-          {(fo?.occasions ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
+          {valuesOf("Gold Karat").map((k) => <option key={k} value={k}>{k}</option>)}
         </select>
 
         <select value={stockFilter} onChange={(e) => setStockFilter(e.target.value as StockFilter)}
@@ -139,9 +124,9 @@ export default function AdminProductsPage() {
           <option value="out-of-stock">Out of stock</option>
         </select>
 
-        {(search || categoryFilter !== "all" || stockFilter !== "all" || metalFilter || karatFilter || diamondFilter || occasionFilter) && (
+        {(search || categoryFilter !== "all" || stockFilter !== "all" || metalFilter || karatFilter) && (
           <button
-            onClick={() => { setSearch(""); setCategoryFilter("all"); setStockFilter("all"); setMetalFilter(""); setKaratFilter(""); setDiamondFilter(""); setOccasionFilter(""); }}
+            onClick={() => { setSearch(""); setCategoryFilter("all"); setStockFilter("all"); setMetalFilter(""); setKaratFilter(""); }}
             className="text-sm text-gold hover:text-brand"
           >
             Clear all

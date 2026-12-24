@@ -1,5 +1,6 @@
 import { CategoryListing } from "@/components/CategoryListing";
-import { dummyProducts, slugToCategory } from "@/lib/dummy-images";
+import { getCatalog } from "@/lib/catalog-server";
+import { slugToCategory } from "@/lib/dummy-images";
 
 export const metadata = {
   title: "All Diamond Jewellery | Oorvi Diamonds",
@@ -15,9 +16,10 @@ export default async function JewelleryPage({
   const selectedSlugs = category ? category.split(",").filter(Boolean) : [];
   const selectedCategories = selectedSlugs.map(slugToCategory).filter((c): c is NonNullable<typeof c> => !!c);
 
+  const catalog = await getCatalog();
   const products = selectedCategories.length
-    ? dummyProducts.filter((p) => selectedCategories.includes(p.category))
-    : dummyProducts;
+    ? catalog.filter((p) => selectedCategories.includes(p.category))
+    : catalog;
 
   const title =
     selectedCategories.length > 0 ? selectedCategories.join(" + ") : "The Full Collection";

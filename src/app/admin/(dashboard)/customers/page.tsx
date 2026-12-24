@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { formatRupee } from "@/lib/dummy-images";
+import { isPlaced } from "@/lib/order-status";
 import type { GuestOrder } from "@/app/api/orders/route";
 
 export default function AdminCustomersPage() {
@@ -21,7 +22,7 @@ export default function AdminCustomersPage() {
       { name: string; phone: string; orderCount: number; totalSpent: number; lastOrderDate: string }
     >();
 
-    for (const o of orders) {
+    for (const o of orders.filter((o) => isPlaced(o.status))) {
       const key = o.phone;
       const existing = map.get(key);
       if (existing) {
@@ -89,7 +90,7 @@ export default function AdminCustomersPage() {
       </div>
 
       <p className="mt-3 text-xs text-ink/40">
-        Derived from order history — once customer accounts (login) are built, this will show real registered users.
+        Everyone who has placed an order. Unpaid and cancelled orders aren&apos;t counted.
       </p>
     </div>
   );

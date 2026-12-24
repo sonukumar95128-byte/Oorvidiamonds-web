@@ -20,6 +20,7 @@ type ProductPurchasePanelProps = {
   slug: string;
   sku: string;
   name: string;
+  inStock: boolean;
   purityPrices: PurityPrice[];
   basePurity: string;
   offers: CouponOffer[];
@@ -37,6 +38,7 @@ export function ProductPurchasePanel({
   slug,
   sku,
   name,
+  inStock,
   purityPrices,
   basePurity,
   offers,
@@ -149,7 +151,7 @@ export function ProductPurchasePanel({
   return (
     <div>
       <div className="flex items-center gap-3.5 text-[13.5px] mb-5">
-        <span className="text-[#1F7A45]">In stock</span>
+        <span className={inStock ? "text-[#1F7A45]" : "text-red-700"}>{inStock ? "In stock" : "Out of stock"}</span>
         <span className="text-ink/30">·</span>
         <span className="text-ink/50 tracking-[1px]">SKU: {sku}</span>
       </div>
@@ -261,18 +263,21 @@ export function ProductPurchasePanel({
         ) : (
           <button
             onClick={() => addItem(slug, variant)}
-            className="flex-1 rounded-lg bg-brand px-6 py-[17px] text-[13.5px] tracking-[3px] uppercase text-gold-light hover:bg-brand-secondary transition-colors"
+            disabled={!inStock}
+            className="flex-1 rounded-lg bg-brand px-6 py-[17px] text-[13.5px] tracking-[3px] uppercase text-gold-light hover:bg-brand-secondary disabled:opacity-40 transition-colors"
           >
-            Add to Cart
+            {inStock ? "Add to Cart" : "Out of Stock"}
           </button>
         )}
-        <Link
-          href="/checkout"
-          onClick={() => !inBag && addItem(slug, variant)}
-          className="flex-1 text-center rounded-lg bg-gold px-6 py-[17px] text-[13.5px] tracking-[3px] uppercase font-medium text-brand hover:bg-gold-light transition-colors"
-        >
-          Buy Now
-        </Link>
+        {inStock && (
+          <Link
+            href="/checkout"
+            onClick={() => !inBag && addItem(slug, variant)}
+            className="flex-1 text-center rounded-lg bg-gold px-6 py-[17px] text-[13.5px] tracking-[3px] uppercase font-medium text-brand hover:bg-gold-light transition-colors"
+          >
+            Buy Now
+          </Link>
+        )}
         <button
           onClick={() => toggleWishlist(slug)}
           aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}

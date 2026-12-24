@@ -102,7 +102,7 @@ export function Header() {
           (scrolled ? "bg-brand border-brand-secondary" : "bg-ivory border-beige")
         }
       >
-        <div className="mx-auto max-w-[1560px] flex items-center gap-6 sm:gap-8 px-4 sm:px-6 lg:px-10 py-[10px]">
+        <div className="mx-auto max-w-[1560px] flex items-center gap-6 sm:gap-8 lg:gap-4 xl:gap-8 px-4 sm:px-6 lg:px-6 xl:px-10 py-[10px]">
           <button
             onClick={() => setMenuOpen(true)}
             aria-label="Open menu"
@@ -120,7 +120,7 @@ export function Header() {
 
           <nav
             className={
-              "hidden lg:flex items-center gap-7 text-[14.5px] shrink-0 transition-colors " +
+              "hidden lg:flex items-center gap-3.5 xl:gap-7 text-[13.5px] xl:text-[14.5px] shrink-0 transition-colors " +
               (scrolled ? "text-ivory/85" : "text-ink/85")
             }
           >
@@ -141,7 +141,7 @@ export function Header() {
           <form
             onSubmit={handleSearchSubmit}
             className={
-              "hidden sm:flex flex-1 min-w-[180px] items-center gap-3 rounded-full border bg-white px-5 py-[9px] text-ink/50 transition-colors " +
+              "hidden sm:flex flex-1 min-w-[120px] xl:min-w-[180px] items-center gap-3 rounded-full border bg-white px-5 lg:px-3.5 xl:px-5 py-[9px] text-ink/50 transition-colors " +
               (scrolled ? "border-transparent" : "border-beige")
             }
           >
@@ -151,11 +151,11 @@ export function Header() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search for diamond necklace"
-              className="flex-1 bg-transparent text-[15px] text-ink placeholder:text-ink/40 focus:outline-none"
+              className="min-w-0 flex-1 bg-transparent text-[15px] text-ink placeholder:text-ink/40 focus:outline-none"
             />
           </form>
 
-          <div className="flex items-center gap-6 shrink-0 ml-auto sm:ml-0">
+          <div className="flex items-center gap-6 lg:gap-4 xl:gap-6 shrink-0 ml-auto sm:ml-0">
             <Link
               href="/wishlist"
               aria-label="Wishlist"

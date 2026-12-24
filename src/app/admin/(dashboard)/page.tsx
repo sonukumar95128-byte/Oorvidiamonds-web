@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAdmin } from "@/lib/admin-store";
 import { formatRupee } from "@/lib/dummy-images";
+import { isPlaced, orderStatusLabels } from "@/lib/order-status";
 import type { GuestOrder } from "@/app/api/orders/route";
 
 export default function AdminDashboardPage() {
@@ -19,14 +20,14 @@ export default function AdminDashboardPage() {
 
   const lowStock = products.filter((p) => p.stock <= 5);
   const totalRevenue = orders
-    .filter((o) => o.status !== "cancelled")
+    .filter((o) => isPlaced(o.status))
     .reduce((sum, o) => sum + o.total, 0);
-  const pendingOrders = orders.filter((o) => o.status === "pending_payment").length;
+  const pendingOrders = orders.filter((o) => o.status === "paid" || o.status === "confirmed").length;
 
   const stats = [
     { label: "Products", value: products.length, href: "/admin/products" },
     { label: "Orders", value: orders.length, href: "/admin/orders" },
-    { label: "Pending fulfillment", value: pendingOrders, href: "/admin/orders" },
+    { label: "To be shipped", value: pendingOrders, href: "/admin/orders" },
     { label: "Revenue", value: formatRupee(totalRevenue), href: "/admin/orders" },
   ];
 
@@ -84,7 +85,7 @@ export default function AdminDashboardPage() {
                   </td>
                   <td className="px-4 py-2">{o.customerName}</td>
                   <td className="px-4 py-2">
-                    {o.status === "pending_payment" ? "Pending payment" : o.status === "paid" ? "Paid ✓" : "Cancelled"}
+                    {orderStatusLabels[o.status]}
                   </td>
                   <td className="px-4 py-2 text-right">{formatRupee(o.total)}</td>
                 </tr>

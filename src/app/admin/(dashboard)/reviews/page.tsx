@@ -1,7 +1,7 @@
 ﻿"use client";
 
-import { useState } from "react";
-import { useAdmin, type TestimonialStatus } from "@/lib/admin-store";
+import { useEffect, useState } from "react";
+import { useAdmin, type ProductReview, type TestimonialStatus } from "@/lib/admin-store";
 
 const statusStyles: Record<TestimonialStatus, string> = {
   pending: "bg-beige text-ink/70",
@@ -10,7 +10,34 @@ const statusStyles: Record<TestimonialStatus, string> = {
 };
 
 export default function AdminProductReviewsPage() {
-  const { productReviews, products, setProductReviewStatus, deleteProductReview } = useAdmin();
+  const { products } = useAdmin();
+  const [productReviews, setProductReviews] = useState<ProductReview[]>([]);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetch("/api/reviews")
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("load failed"))))
+      .then(setProductReviews)
+      .catch(() => setError("Couldn't load reviews. Please refresh."));
+  }, []);
+
+  const save = async (method: "PATCH" | "DELETE", body: { id: string; status?: TestimonialStatus }) => {
+    const res = await fetch("/api/reviews", {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => null);
+    setError(res?.ok ? "" : "Couldn't save that change. Please try again.");
+    return !!res?.ok;
+  };
+
+  const setProductReviewStatus = async (id: string, status: TestimonialStatus) => {
+    if (await save("PATCH", { id, status })) setProductReviews((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
+  };
+
+  const deleteProductReview = async (id: string) => {
+    if (await save("DELETE", { id })) setProductReviews((prev) => prev.filter((r) => r.id !== id));
+  };
   const [filter, setFilter] = useState<"all" | TestimonialStatus>("all");
 
   const filtered = productReviews.filter((r) => filter === "all" || r.status === filter);
@@ -18,7 +45,7 @@ export default function AdminProductReviewsPage() {
 
   return (
     <div>
-
+      {error && <p role="alert" className="mb-4 text-sm text-red-600">{error}</p>}
       <div className="flex items-center gap-2 mb-4">
         {(["all", "pending", "approved", "rejected"] as const).map((f) => (
           <button

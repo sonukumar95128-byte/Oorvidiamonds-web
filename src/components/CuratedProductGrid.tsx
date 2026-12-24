@@ -1,7 +1,8 @@
 "use client";
 
 import { ProductCard } from "@/components/ProductCard";
-import { categoryToSlug, dummyProducts } from "@/lib/dummy-images";
+import { useAdmin } from "@/lib/admin-store";
+import { categoryToSlug } from "@/lib/dummy-images";
 
 type CuratedProductGridProps = {
   slugs: string[];
@@ -9,8 +10,9 @@ type CuratedProductGridProps = {
 };
 
 export function CuratedProductGrid({ slugs, badge }: CuratedProductGridProps) {
+  const { getProduct } = useAdmin();
   const items = slugs
-    .map((slug) => dummyProducts.find((p) => p.slug === slug))
+    .map((slug) => getProduct(slug))
     .filter((p): p is NonNullable<typeof p> => !!p);
 
   return (

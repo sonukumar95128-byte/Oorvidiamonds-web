@@ -4,10 +4,14 @@ import { cookies } from "next/headers";
 const COOKIE = "user_session";
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
+// Without SESSION_SECRET the key is derived from DATABASE_URL, which is long, random and
+// never leaves the server. (Not from ADMIN_PASSWORD: a customer could then guess it
+// offline from their own cookie.)
 function secret(): string {
   const s = process.env.SESSION_SECRET;
-  if (!s) throw new Error("SESSION_SECRET env var is not set");
-  return s;
+  if (s) return s;
+  if (!process.env.DATABASE_URL) throw new Error("Neither SESSION_SECRET nor DATABASE_URL is set");
+  return crypto.createHash("sha256").update(`user-session:${process.env.DATABASE_URL}`).digest("hex");
 }
 
 function sign(userId: string): string {

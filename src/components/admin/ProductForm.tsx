@@ -2,8 +2,18 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { categories, type Category } from "@/lib/dummy-images";
+import { parseRupees } from "@/lib/catalog";
+import { categories, formatRupee, type Category } from "@/lib/dummy-images";
 import { useAdmin, type AdminProduct } from "@/lib/admin-store";
+
+const KARATS = ["9KT", "14KT", "18KT", "22KT"];
+const GOLD_COLOURS = ["Yellow Gold", "Rose Gold", "White Gold"];
+const TEXT_DETAILS = [
+  { key: "Gold Weight", placeholder: "e.g. 1.96g" },
+  { key: "Diamond Colour", placeholder: "e.g. H-I" },
+  { key: "Diamond Clarity", placeholder: "e.g. VS-SI" },
+  { key: "Lab Certificate", placeholder: "e.g. IGI" },
+];
 
 type ProductFormProps = {
   initial?: AdminProduct;
@@ -11,8 +21,7 @@ type ProductFormProps = {
 
 export function ProductForm({ initial }: ProductFormProps) {
   const router = useRouter();
-  const { addProduct, updateProduct, settings } = useAdmin();
-  const fo = settings.filterOptions;
+  const { addProduct, updateProduct } = useAdmin();
 
   const [sku, setSku] = useState(initial?.sku ?? "");
   const [name, setName] = useState(initial?.name ?? "");
@@ -21,13 +30,10 @@ export function ProductForm({ initial }: ProductFormProps) {
   const [stock, setStock] = useState(initial?.stock ?? 10);
   const [description, setDescription] = useState(initial?.description ?? "");
 
-  // Filter attributes
-  const [metalType, setMetalType] = useState(initial?.attributes?.metalType ?? "");
-  const [karat, setKarat] = useState(initial?.attributes?.karat ?? "");
-  const [diamondType, setDiamondType] = useState(initial?.attributes?.diamondType ?? "");
-  const [diamondColour, setDiamondColour] = useState(initial?.attributes?.diamondColour ?? "");
-  const [diamondClarity, setDiamondClarity] = useState(initial?.attributes?.diamondClarity ?? "");
-  const [occasion, setOccasion] = useState(initial?.attributes?.occasion ?? "");
+  const [originalPrice, setOriginalPrice] = useState(initial?.originalPrice ?? "");
+  const [attributes, setAttributes] = useState<Record<string, string>>(initial?.attributes ?? {});
+  const setAttribute = (key: string, value: string) => setAttributes((prev) => ({ ...prev, [key]: value }));
+  const [formError, setFormError] = useState("");
   const [gallery, setGallery] = useState<string[]>(
     initial?.gallery?.length ? initial.gallery : initial?.image ? [initial.image] : []
   );
@@ -84,27 +90,31 @@ export function ProductForm({ initial }: ProductFormProps) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
+    const amount = parseRupees(price);
+    const mrp = parseRupees(originalPrice);
+    if (!amount) return setFormError("Enter a valid price.");
+    if (originalPrice.trim() && (!mrp || mrp <= amount)) return setFormError("The original price must be higher than the price. Leave it empty for no discount.");
+    if (gallery.length === 0) return setFormError("Add at least one photo.");
+
+    const weight = attributes["Gold Weight"]?.trim();
+    const details = {
+      ...attributes,
+      ...(weight && { "Gold Weight": /^[\d.]+$/.test(weight) ? `${weight}g` : weight }),
+    };
+
     const payload = {
       sku: sku.trim() || undefined,
       name,
       category,
-      price,
+      price: formatRupee(amount),
       description,
       image: primaryImage,
       gallery,
       stock,
-      rating: initial?.rating ?? 4.5,
+      rating: initial?.rating ?? 0,
       reviewCount: initial?.reviewCount ?? 0,
-      originalPrice: initial?.originalPrice,
-      attributes: {
-        ...(initial?.attributes ?? {}),
-        ...(metalType && { metalType }),
-        ...(karat && { karat }),
-        ...(diamondType && { diamondType }),
-        ...(diamondColour && { diamondColour }),
-        ...(diamondClarity && { diamondClarity }),
-        ...(occasion && { occasion }),
-      },
+      originalPrice: mrp ? formatRupee(mrp) : undefined,
+      attributes: Object.fromEntries(Object.entries(details).filter(([, v]) => v.trim())),
     };
 
     if (isEdit && initial) {
@@ -168,14 +178,27 @@ export function ProductForm({ initial }: ProductFormProps) {
         </div>
       </div>
 
-      <div>
-        <label className="block text-sm font-medium text-brand mb-1">Price (e.g. ₹4,999)</label>
-        <input
-          value={price}
-          onChange={(e) => setPrice(e.target.value)}
-          required
-          className="w-full rounded-lg border border-beige px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-gold"
-        />
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <label htmlFor="product-price" className="block text-sm font-medium text-brand mb-1">Price (e.g. ₹4,999)</label>
+          <input
+            id="product-price"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            required
+            className="w-full rounded-lg border border-beige px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-gold"
+          />
+        </div>
+        <div>
+          <label htmlFor="product-mrp" className="block text-sm font-medium text-brand mb-1">Original price (optional)</label>
+          <input
+            id="product-mrp"
+            value={originalPrice}
+            onChange={(e) => setOriginalPrice(e.target.value)}
+            className="w-full rounded-lg border border-beige px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-gold"
+          />
+          <p className="mt-1 text-xs text-ink/40">Shown crossed out, with the % off.</p>
+        </div>
       </div>
 
       {/* Images */}
@@ -244,78 +267,39 @@ export function ProductForm({ initial }: ProductFormProps) {
         />
       </div>
 
-      {/* Filter attributes */}
-      <div className="rounded-xl border border-beige bg-beige/20 p-4 space-y-4">
-        <p className="text-sm font-medium text-brand">Filter attributes</p>
-
+      <div className="rounded-xl border border-beige bg-beige/20 p-4">
+        <p className="text-sm font-medium text-brand mb-1">Gold and diamond details</p>
+        <p className="text-xs text-ink/50 mb-4">Shown under Specifications. Karat and gold weight are used to work out the 14K / 18K prices.</p>
         <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs text-ink/50 mb-1">Metal type</label>
-            <select value={metalType} onChange={(e) => setMetalType(e.target.value)}
-              className="w-full rounded-lg border border-beige px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-gold bg-white">
-              <option value="">— select —</option>
-              {(fo?.metalTypes ?? ["Yellow gold", "Rose gold", "White gold", "Platinum", "Silver"]).map((m) => (
-                <option key={m} value={m}>{m}</option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs text-ink/50 mb-1">Gold karat</label>
-            <select value={karat} onChange={(e) => setKarat(e.target.value)}
-              className="w-full rounded-lg border border-beige px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-gold bg-white">
-              <option value="">— select —</option>
-              {(fo?.karats ?? ["14k", "18k", "22k"]).map((k) => (
-                <option key={k} value={k}>{k}</option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs text-ink/50 mb-1">Diamond type</label>
-            <select value={diamondType} onChange={(e) => setDiamondType(e.target.value)}
-              className="w-full rounded-lg border border-beige px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-gold bg-white">
-              <option value="">— select —</option>
-              {(fo?.diamondTypes ?? ["Natural", "Lab-grown", "Solitaire", "No diamond"]).map((d) => (
-                <option key={d} value={d}>{d}</option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs text-ink/50 mb-1">Diamond colour</label>
-            <select value={diamondColour} onChange={(e) => setDiamondColour(e.target.value)}
-              className="w-full rounded-lg border border-beige px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-gold bg-white">
-              <option value="">— select —</option>
-              {(fo?.diamondColours ?? ["D-F", "G-H", "I-J"]).map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs text-ink/50 mb-1">Diamond clarity</label>
-            <select value={diamondClarity} onChange={(e) => setDiamondClarity(e.target.value)}
-              className="w-full rounded-lg border border-beige px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-gold bg-white">
-              <option value="">— select —</option>
-              {(fo?.diamondClarities ?? ["VVS", "VS", "SI"]).map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs text-ink/50 mb-1">Occasion</label>
-            <select value={occasion} onChange={(e) => setOccasion(e.target.value)}
-              className="w-full rounded-lg border border-beige px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-gold bg-white">
-              <option value="">— select —</option>
-              {(fo?.occasions ?? ["Bridal", "Everyday Light", "Gifting"]).map((o) => (
-                <option key={o} value={o}>{o}</option>
-              ))}
-            </select>
-          </div>
+          {[{ key: "Gold Karat", options: KARATS }, { key: "Gold Colour", options: GOLD_COLOURS }].map(({ key, options }) => (
+            <label key={key} className="block text-xs text-ink/50">
+              {key}
+              <select
+                value={attributes[key] ?? ""}
+                onChange={(e) => setAttribute(key, e.target.value)}
+                required
+                className="mt-1 w-full rounded-lg border border-beige px-3 py-2.5 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-gold bg-white"
+              >
+                <option value="">— select —</option>
+                {options.map((o) => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </label>
+          ))}
+          {TEXT_DETAILS.map(({ key, placeholder }) => (
+            <label key={key} className="block text-xs text-ink/50">
+              {key}
+              <input
+                value={attributes[key] ?? ""}
+                onChange={(e) => setAttribute(key, e.target.value)}
+                placeholder={placeholder}
+                className="mt-1 w-full rounded-lg border border-beige px-3 py-2.5 text-sm text-ink focus:outline-none focus:ring-1 focus:ring-gold bg-white"
+              />
+            </label>
+          ))}
         </div>
       </div>
+
+      {formError && <p role="alert" className="text-sm text-red-600">{formError}</p>}
 
       <div className="flex gap-3">
         <button

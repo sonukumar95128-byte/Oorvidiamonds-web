@@ -3,9 +3,11 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ProductCard } from "@/components/ProductCard";
-import { categoryToSlug, dummyProducts } from "@/lib/dummy-images";
+import { useAdmin } from "@/lib/admin-store";
+import { categoryToSlug } from "@/lib/dummy-images";
 
 function SearchContent() {
+  const { products } = useAdmin();
   const searchParams = useSearchParams();
   const router = useRouter();
   const initialQuery = searchParams.get("q") ?? "";
@@ -13,7 +15,7 @@ function SearchContent() {
 
   const q = initialQuery.trim().toLowerCase();
   const results = q
-    ? dummyProducts.filter(
+    ? products.filter(
         (p) =>
           p.name.toLowerCase().includes(q) ||
           p.category.toLowerCase().includes(q) ||

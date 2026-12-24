@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useAdmin } from "@/lib/admin-store";
+import { getSizeOptions } from "@/lib/dummy-images";
 import { useCart } from "@/lib/cart-store";
 import { useWishlist } from "@/lib/wishlist-store";
 import { MAX_COMPARE, useCompare } from "@/lib/compare-store";
@@ -18,6 +20,9 @@ type ProductCardProps = {
 
 export function ProductCard({ slug, image, hoverImage, name, spec, price, badge, href }: ProductCardProps) {
   const { items, addItem } = useCart();
+  const product = useAdmin().getProduct(slug);
+  const soldOut = (product?.stock ?? 1) <= 0;
+  const needsSize = !!product && getSizeOptions(product.category).length > 0;
   const inBag = items.some((i) => i.slug === slug);
   const { isWishlisted, toggleWishlist } = useWishlist();
   const wishlisted = isWishlisted(slug);
@@ -134,12 +139,20 @@ export function ProductCard({ slug, image, hoverImage, name, spec, price, badge,
           >
             Added ✓ View Cart
           </Link>
+        ) : needsSize && href && !soldOut ? (
+          <Link
+            href={href}
+            className="mt-4 block w-full border border-brand text-center text-xs tracking-[2.5px] uppercase text-brand py-3 transition-colors hover:bg-brand hover:text-gold-light"
+          >
+            Select Size
+          </Link>
         ) : (
           <button
             onClick={() => addItem(slug)}
-            className="mt-4 w-full border border-brand text-xs tracking-[2.5px] uppercase text-brand py-3 transition-colors hover:bg-brand hover:text-gold-light"
+            disabled={soldOut}
+            className="mt-4 w-full border border-brand text-xs tracking-[2.5px] uppercase text-brand py-3 transition-colors enabled:hover:bg-brand enabled:hover:text-gold-light disabled:opacity-40"
           >
-            Add to Cart
+            {soldOut ? "Out of Stock" : "Add to Cart"}
           </button>
         )}
       </div>

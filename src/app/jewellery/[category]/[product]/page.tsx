@@ -12,9 +12,7 @@ import { RecentlyViewed } from "@/components/RecentlyViewed";
 import { TrackRecentlyViewed } from "@/components/TrackRecentlyViewed";
 import {
   categoryToSlug,
-  dummyProducts,
   getCategoryTags,
-  getProductBySlug,
   priceToNumber,
   slugToCategory,
   styleTags,
@@ -22,6 +20,8 @@ import {
 import { baseKaratOf, karatLabel, publicOffers, purityPricesFor } from "@/lib/pricing";
 import { getPricingConfig } from "@/lib/pricing-server";
 import { siteUrl } from "@/lib/site-url";
+import { getCatalog } from "@/lib/catalog-server";
+import { getApprovedReviews } from "@/lib/reviews";
 
 // Render dynamically on demand — avoids pre-building all 196 product pages during
 // deployment, which uses too much memory on Hostinger's server.
@@ -33,11 +33,11 @@ export async function generateMetadata({
   params: Promise<{ category: string; product: string }>;
 }): Promise<Metadata> {
   const { category: categorySlug, product: productSlug } = await params;
-  const product = getProductBySlug(productSlug);
+  const product = (await getCatalog()).find((p) => p.slug === productSlug);
 
   if (!product) return { title: "Product not found — Oorvi Diamonds" };
 
-  const title = `${product.name} ${product.sku} | Oorvi Diamonds`;
+  const title = `${[product.name, product.sku].filter(Boolean).join(" ")} | Oorvi Diamonds`;
   const description = product.description.slice(0, 155);
 
   return {
@@ -61,15 +61,16 @@ export default async function ProductDetailPage({
   const { category: categorySlug, product: productSlug } = await params;
 
   const category = slugToCategory(categorySlug);
-  const product = getProductBySlug(productSlug);
+  const catalog = await getCatalog();
+  const product = catalog.find((p) => p.slug === productSlug);
 
   if (!category || !product || product.category !== category) notFound();
 
   const gallery = product.gallery.length > 0 ? product.gallery : [product.image];
 
-  const related = dummyProducts.filter((p) => p.category === category && p.slug !== product.slug).slice(0, 4);
+  const related = catalog.filter((p) => p.category === category && p.slug !== product.slug).slice(0, 4);
 
-  const pricing = await getPricingConfig();
+  const [pricing, reviews] = await Promise.all([getPricingConfig(), getApprovedReviews(product.slug)]);
 
   const productJsonLd = {
     "@context": "https://schema.org",
@@ -116,6 +117,7 @@ export default async function ProductDetailPage({
               slug={product.slug}
               sku={product.sku ?? product.slug.toUpperCase().replace(/-/g, "").slice(0, 12)}
               name={product.name}
+              inStock={product.stock > 0}
               purityPrices={purityPricesFor(product, pricing)}
               basePurity={karatLabel(baseKaratOf(product) ?? 14)}
               offers={publicOffers(pricing.coupons)}
@@ -131,6 +133,7 @@ export default async function ProductDetailPage({
             productSlug={product.slug}
             description={product.description}
             attributes={product.attributes}
+            reviews={reviews}
           />
           <ProductTags categoryTags={getCategoryTags(category)} tags={styleTags} />
         </div>

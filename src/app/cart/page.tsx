@@ -3,7 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { categoryToSlug, dummyProducts, formatRupee } from "@/lib/dummy-images";
+import { categoryToSlug, formatRupee } from "@/lib/dummy-images";
+import { useAdmin } from "@/lib/admin-store";
 import { useCart, type CartLine } from "@/lib/cart-store";
 import { getStoredCoupon, setStoredCoupon } from "@/lib/coupon-storage";
 import { lineKey, variantLabel } from "@/lib/pricing";
@@ -14,6 +15,7 @@ const SAVED_FOR_LATER_KEY = "lakshiraah-saved-for-later";
 const money = (amount?: number) => (amount === undefined ? "…" : formatRupee(amount));
 
 export default function CartPage() {
+  const { getProduct } = useAdmin();
   const { items: cart, hydrated: cartReady, addItem, removeItem, updateQuantity } = useCart();
   const [savedForLater, setSavedForLater] = useState<CartLine[]>([]);
   const [hydrated, setHydrated] = useState(false);
@@ -42,7 +44,7 @@ export default function CartPage() {
 
   const items = cart
     .map((line) => {
-      const product = dummyProducts.find((p) => p.slug === line.slug);
+      const product = getProduct(line.slug);
       return product ? { ...line, key: lineKey(line), product } : null;
     })
     .filter((i): i is NonNullable<typeof i> => !!i);
@@ -194,7 +196,7 @@ export default function CartPage() {
                 <h2 className="text-sm font-medium text-brand mb-3">Saved for later</h2>
                 <div className="space-y-3">
                   {savedForLater.map((line, index) => {
-                    const product = dummyProducts.find((p) => p.slug === line.slug);
+                    const product = getProduct(line.slug);
                     if (!product) return null;
                     return (
                       <div key={index} className="flex items-center gap-4 border-b border-beige pb-3">
@@ -244,12 +246,16 @@ export default function CartPage() {
                 <span className="font-semibold text-brand text-lg">{money(quote?.total)}</span>
               </div>
 
-              <Link
-                href="/checkout"
-                className="mt-5 block text-center rounded-full bg-brand px-6 py-3 text-sm font-medium text-gold-light hover:bg-brand-secondary transition-colors"
-              >
-                Proceed to checkout
-              </Link>
+              {quote?.stockIssue ? (
+                <p role="alert" className="mt-5 text-sm text-red-700">{quote.stockIssue}. Please update your bag to continue.</p>
+              ) : (
+                <Link
+                  href="/checkout"
+                  className="mt-5 block text-center rounded-full bg-brand px-6 py-3 text-sm font-medium text-gold-light hover:bg-brand-secondary transition-colors"
+                >
+                  Proceed to checkout
+                </Link>
+              )}
             </div>
           )}
         </div>

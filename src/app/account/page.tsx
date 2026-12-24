@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { formatRupee } from "@/lib/dummy-images";
+import { orderStatusColors, orderStatusLabels } from "@/lib/order-status";
 import { useUser } from "@/lib/user-store";
 import { useWishlist } from "@/lib/wishlist-store";
 import { useCart } from "@/lib/cart-store";
@@ -61,17 +63,12 @@ export default function AccountOverviewPage() {
               <div key={order.id} className="flex items-center justify-between py-3 border-b border-beige last:border-0">
                 <div>
                   <p className="text-sm font-medium text-ink">#{order.id}</p>
-                  <p className="text-xs text-ink/50">{order.date} · {order.items.length} item{order.items.length > 1 ? "s" : ""}</p>
+                  <p className="text-xs text-ink/50">{new Date(order.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} · {order.items.length} item{order.items.length > 1 ? "s" : ""}</p>
                 </div>
                 <div className="text-right">
-                  <p className="text-sm font-semibold text-brand">{order.total}</p>
-                  <span className={
-                    "text-xs rounded-full px-2 py-0.5 " +
-                    (order.status === "Delivered" ? "bg-green-50 text-green-700" :
-                     order.status === "Cancelled" ? "bg-red-50 text-red-700" :
-                     "bg-gold-light/30 text-brand")
-                  }>
-                    {order.status}
+                  <p className="text-sm font-semibold text-brand">{formatRupee(order.total)}</p>
+                  <span className={"text-xs rounded-full px-2 py-0.5 " + orderStatusColors[order.status]}>
+                    {orderStatusLabels[order.status]}
                   </span>
                 </div>
               </div>

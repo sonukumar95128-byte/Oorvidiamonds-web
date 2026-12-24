@@ -1,5 +1,6 @@
 "use client";
 
+import type { OrderStatus } from "@/lib/order-status";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 export type UserAddress = {
@@ -25,10 +26,11 @@ export type UserProfile = {
 
 export type UserOrder = {
   id: string;
-  date: string;
-  status: "Processing" | "Packed" | "Shipped" | "Delivered" | "Cancelled";
-  total: string;
-  items: { name: string; image: string; price: string; quantity: number }[];
+  createdAt: string;
+  status: OrderStatus;
+  paymentMethod?: "online" | "cod";
+  total: number;
+  items: { name: string; image?: string; slug?: string; price: number; quantity: number }[];
 };
 
 type UserContextValue = {
@@ -37,6 +39,7 @@ type UserContextValue = {
   orders: UserOrder[];
   isLoggedIn: boolean;
   loading: boolean;
+  refreshOrders: () => Promise<void>;
 
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   register: (name: string, email: string, phone: string, password: string) => Promise<{ ok: boolean; error?: string }>;
@@ -70,8 +73,15 @@ function dbAddrToLocal(a: Record<string, unknown>): UserAddress {
 export function UserProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [addresses, setAddresses] = useState<UserAddress[]>([]);
-  const [orders] = useState<UserOrder[]>([]);
+  const [orders, setOrders] = useState<UserOrder[]>([]);
   const [loading, setLoading] = useState(true);
+
+  const refreshOrders = async () => {
+    try {
+      const res = await fetch("/api/auth/orders");
+      if (res.ok) setOrders(await res.json());
+    } catch { /* offline: keep what is shown */ }
+  };
 
   // On mount — check if session cookie exists and load user + addresses
   useEffect(() => {
@@ -84,6 +94,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
           const addrRes = await fetch("/api/auth/addresses");
           const addrs = await addrRes.json();
           if (Array.isArray(addrs)) setAddresses(addrs.map(dbAddrToLocal));
+          await refreshOrders();
         }
       } catch { /* offline or not logged in */ }
       setLoading(false);
@@ -103,6 +114,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
     const addrRes = await fetch("/api/auth/addresses");
     const addrs = await addrRes.json();
     if (Array.isArray(addrs)) setAddresses(addrs.map(dbAddrToLocal));
+    await refreshOrders();
     return { ok: true };
   };
 
@@ -116,6 +128,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
     if (!res.ok) return { ok: false, error: data.error ?? "Registration failed." };
     setUser({ ...data.user, createdAt: data.user.createdAt?.slice(0, 10) ?? "" });
     setAddresses([]);
+    setOrders([]);
     return { ok: true };
   };
 
@@ -123,6 +136,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
     await fetch("/api/auth/logout", { method: "POST" });
     setUser(null);
     setAddresses([]);
+    setOrders([]);
   };
 
   const updateProfile = async (updates: Partial<Pick<UserProfile, "name" | "phone">>) => {
@@ -197,6 +211,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
         orders,
         isLoggedIn: !!user,
         loading,
+        refreshOrders,
         login,
         register,
         logout,

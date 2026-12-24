@@ -1,5 +1,5 @@
 import { getSizeOptions, priceToNumber, type Category } from "@/lib/dummy-images";
-import type { AdminCoupon } from "@/lib/admin-store";
+import type { AdminCoupon, SiteSettings } from "@/lib/admin-store";
 
 export type CartLineInput = {
   slug: string;
@@ -21,6 +21,7 @@ type PricedProduct = {
   name: string;
   image: string;
   category: Category;
+  stock: number;
   price: string;
   originalPrice?: string;
   attributes?: Record<string, string>;
@@ -84,7 +85,7 @@ export function unitPrices(
   const delta = purityDelta(product, resolveKarat(product, purity), cfg);
   const price = Math.max(0, priceToNumber(product.price) + delta);
   const original = product.originalPrice ? Math.max(0, priceToNumber(product.originalPrice) + delta) : undefined;
-  return { price, originalPrice: original };
+  return { price, originalPrice: original && original > price ? original : undefined };
 }
 
 export function variantLabel(product: Pick<PricedProduct, "category">, line: Pick<CartLineInput, "purity" | "color" | "size">): string {
@@ -151,6 +152,10 @@ export function applyCoupon(coupons: AdminCoupon[], codeInput: string, subtotal:
   return { ok: true, coupon, discount };
 }
 
+export function codAvailable(settings: Partial<Pick<SiteSettings, "codEnabled" | "codMaxOrder">>, total: number, inIndia: boolean): boolean {
+  return settings.codEnabled === true && inIndia && total > 0 && total <= (settings.codMaxOrder ?? 0);
+}
+
 export type QuoteLine = {
   key: string;
   slug: string;
@@ -175,6 +180,7 @@ export type Quote = {
   total: number;
   coupon: { code: string; discount: number } | null;
   couponError?: string;
+  stockIssue?: string; // set when the bag asks for more than is in stock
 };
 
 export function computeQuote(
@@ -185,10 +191,12 @@ export function computeQuote(
   now = new Date()
 ): Quote {
   const quoteLines: QuoteLine[] = [];
+  const requested = new Map<PricedProduct, number>();
   for (const line of lines) {
     const product = findProduct(line.slug);
     if (!product) continue;
     const quantity = Math.min(MAX_LINE_QUANTITY, Math.max(1, Math.floor(Number(line.quantity) || 1)));
+    requested.set(product, (requested.get(product) ?? 0) + quantity);
     const karat = resolveKarat(product, line.purity);
     const purity = line.purity && karat ? karatLabel(karat) : undefined;
     const { price, originalPrice } = unitPrices(product, purity, cfg);
@@ -221,6 +229,8 @@ export function computeQuote(
       couponError = result.error;
     }
   }
+  const short = [...requested].find(([product, quantity]) => quantity > product.stock);
+  const stockIssue = short && (short[0].stock > 0 ? `Only ${short[0].stock} left of ${short[0].name}` : `${short[0].name} is out of stock`);
   const shipping = subtotal > 0 && subtotal < cfg.freeShippingThreshold ? SHIPPING_FEE : 0;
-  return { lines: quoteLines, subtotal, discount, shipping, total: subtotal - discount + shipping, coupon, couponError };
+  return { lines: quoteLines, subtotal, discount, shipping, total: subtotal - discount + shipping, coupon, couponError, stockIssue };
 }

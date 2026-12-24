@@ -1,10 +1,11 @@
 import type { MetadataRoute } from "next";
 import { siteUrl } from "@/lib/site-url";
-import { categories, categoryToSlug, dummyProducts } from "@/lib/dummy-images";
+import { getCatalog } from "@/lib/catalog-server";
+import { categories, categoryToSlug } from "@/lib/dummy-images";
 
 const baseUrl = siteUrl;
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticPages = [
     "",
     "/jewellery",
@@ -27,7 +28,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     lastModified: new Date(),
   }));
 
-  const productPages = dummyProducts.map((p) => ({
+  const productPages = (await getCatalog()).map((p) => ({
     url: `${baseUrl}/jewellery/${categoryToSlug(p.category)}/${p.slug}`,
     lastModified: new Date(),
   }));

@@ -1,24 +1,36 @@
-"use client";
-
-import { useParams } from "next/navigation";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { CategoryListing } from "@/components/CategoryListing";
-import { useAdmin } from "@/lib/admin-store";
-import { dummyProducts } from "@/lib/dummy-images";
+import type { AdminCollection } from "@/lib/admin-store";
+import { getCatalog } from "@/lib/catalog-server";
+import { getPrisma } from "@/lib/prisma";
 
-export default function CollectionDetailPage() {
-  const { slug } = useParams<{ slug: string }>();
-  const { collections } = useAdmin();
-  const collection = collections.find((c) => c.slug === slug);
+export const dynamic = "force-dynamic";
 
-  if (!collection) {
-    return (
-      <div className="mx-auto max-w-2xl px-4 sm:px-6 py-20 text-center">
-        <p className="text-ink/60">Collection not found.</p>
-      </div>
-    );
-  }
+type Props = { params: Promise<{ slug: string }> };
 
-  const products = dummyProducts.filter((p) => collection.productSlugs.includes(p.slug));
+async function getCollection(slug: string): Promise<AdminCollection | undefined> {
+  const row = await getPrisma().siteConfig.findUnique({ where: { key: "collections" } });
+  return ((row?.value ?? []) as unknown as AdminCollection[]).find((c) => c.slug === slug);
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const collection = await getCollection(slug);
+  if (!collection) return { title: "Collection not found — Oorvi Diamonds" };
+  return {
+    title: `${collection.title} Collection — Oorvi Diamonds`,
+    description: `Shop the ${collection.title} collection of certified diamond jewellery at Oorvi Diamonds.`,
+    alternates: { canonical: `/collections/${slug}` },
+  };
+}
+
+export default async function CollectionDetailPage({ params }: Props) {
+  const { slug } = await params;
+  const collection = await getCollection(slug);
+  if (!collection) notFound();
+
+  const products = (await getCatalog()).filter((p) => collection.productSlugs.includes(p.slug));
 
   return <CategoryListing title={collection.title} pageId={`collection-${slug}`} products={products} />;
 }
